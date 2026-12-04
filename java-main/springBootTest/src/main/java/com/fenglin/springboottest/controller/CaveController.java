@@ -198,6 +198,7 @@ public class CaveController {
         row.setSignDate(req.signDate() == null ? "" : req.signDate());
         row.setTrainDate(req.trainDate() == null ? "" : req.trainDate());
         row.setTrainExp(req.trainExp() == null ? 0 : Math.max(0, req.trainExp()));
+        row.setVoidJson(writeObjJson(req.voidData()));
         row.setClientTime(clientTime);
     }
 
@@ -206,6 +207,15 @@ public class CaveController {
             return json.writeValueAsString(list == null ? new ArrayList<>() : list);
         } catch (Exception e) {
             return "[]";
+        }
+    }
+
+    /** JSON 对象字段（域外虚空漫游数据）序列化，后端只存取不解释 */
+    private String writeObjJson(Map<String, Object> map) {
+        try {
+            return json.writeValueAsString(map == null ? new LinkedHashMap<>() : map);
+        } catch (Exception e) {
+            return "{}";
         }
     }
 
@@ -230,6 +240,7 @@ public class CaveController {
                 row.getSignDate() == null ? "" : row.getSignDate(),
                 row.getTrainDate() == null ? "" : row.getTrainDate(),
                 row.getTrainExp() == null ? 0 : row.getTrainExp(),
+                readObjMap(row.getVoidJson()),
                 row.getClientTime() == null ? 0L : row.getClientTime()
         );
     }
@@ -244,6 +255,20 @@ public class CaveController {
             return list == null ? new ArrayList<>() : list;
         } catch (Exception e) {
             return new ArrayList<>();
+        }
+    }
+
+    /** 反序列化 JSON 对象字段（域外虚空漫游数据） */
+    private Map<String, Object> readObjMap(String text) {
+        if (text == null || text.isBlank()) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Map<String, Object> map =
+                    json.readValue(text, new TypeReference<Map<String, Object>>() {});
+            return map == null ? new LinkedHashMap<>() : map;
+        } catch (Exception e) {
+            return new LinkedHashMap<>();
         }
     }
 

@@ -71,12 +71,13 @@
               }}
             </p>
           </div>
-          <!-- 奇缘积淀：道心 / 古神底蕴 / 执念 / 妖元 -->
+          <!-- 奇缘积淀：道心 / 古神底蕴 / 执念 / 妖元 / 玉简碎片 -->
           <div class="st-extra">
             <span class="ex-chip">道心 {{ b.state.stats.daoxin }}</span>
             <span class="ex-chip gold">古神底蕴 {{ b.state.stats.guyuan }}</span>
             <span class="ex-chip danger">执念 {{ b.state.stats.zhonian }}</span>
             <span class="ex-chip">妖元 {{ b.state.stats.yaoyuan }}</span>
+            <span class="ex-chip jade">玉简碎片 {{ b.state.events.items.yujianSui }}</span>
           </div>
         </div>
 
@@ -137,14 +138,14 @@
               <circle cx="60" cy="300" r="1.3" fill="rgba(233, 238, 251, 0.45)" />
               <circle cx="710" cy="360" r="1.2" fill="rgba(233, 238, 251, 0.45)" />
 
-              <!-- 星球：贴图 + 光晕，可点入星修炼 -->
+              <!-- 星球：十四星一图，贴图 + 光晕，点入弹出星域面板 -->
               <g
-                v-for="p in PLANETS"
+                v-for="p in STARS"
                 :key="p.id"
                 class="planet"
-                :class="{ cultivating: activeId === p.id }"
-                :title="p.name + ' · ' + TIER_NAME[p.tier]"
-                @click="onPlanet(p)"
+                :class="starClass(p)"
+                :title="p.name + ' · ' + p.tag"
+                @click="onStar(p)"
               >
                 <defs>
                   <clipPath :id="'pc-' + p.id">
@@ -165,17 +166,18 @@
                   stroke-width="0.9"
                   opacity="0.42"
                 />
-                <!-- 修炼中的星球：金环流转 -->
+                <!-- 秘境深探已解锁：星球外圈浮一层淡淡的暗金光纹 -->
                 <circle
-                  v-if="activeId === p.id"
-                  class="p-ring"
+                  v-if="secretUnlocked(p)"
+                  class="p-secret-ring"
                   :cx="p.x"
                   :cy="p.y"
-                  :r="p.r * 1.9"
+                  :r="p.r * 2.1"
                   fill="none"
-                  stroke="#ffe27a"
-                  stroke-width="1.2"
-                  stroke-dasharray="10 14"
+                  stroke="#c9a46a"
+                  stroke-width="1"
+                  stroke-dasharray="4 7"
+                  opacity="0.75"
                 />
                 <!-- 星球贴图：黑底融入星空，圆形裁切去除图外水印区 -->
                 <image
@@ -189,110 +191,21 @@
                   preserveAspectRatio="xMidYMid slice"
                 />
                 <text class="p-name" :x="p.x" :y="p.y + p.r + 18">{{ p.name }}</text>
-                <text
-                  class="p-left"
-                  :class="{ on: activeId === p.id }"
-                  :x="p.x"
-                  :y="p.y + p.r + 31"
-                >
-                  {{ activeId === p.id ? '修炼中' : isDrained(p) ? '无法修行' : `灵蕴 ${b.state.planets[p.id].left}` }}
-                </text>
-              </g>
-
-              <!-- 奇遇之星：同样可入星修炼，亦可探查奇遇（任何状态都不置灰，始终可点） -->
-              <g
-                v-for="p in EVENT_PLANETS"
-                :key="p.id"
-                class="planet ep"
-                :class="{ cultivating: activeId === p.id, god: p.id === 'guyuanxing' }"
-                :title="p.name + ' · ' + p.tag"
-                @click="onEventPlanet(p)"
-              >
-                <defs>
-                  <clipPath :id="'pc-' + p.id">
-                    <circle :cx="p.x" :cy="p.y" :r="p.r * 1.52" />
-                  </clipPath>
-                </defs>
-                <!-- 奇遇星光晕（两层，加强以保证底部两星醒目） -->
-                <circle :cx="p.x" :cy="p.y" :r="p.r * 2.4" :fill="p.hue" opacity="0.2" />
-                <circle :cx="p.x" :cy="p.y" :r="p.r * 1.85" :fill="p.hue" opacity="0.28" />
-                <!-- 本色光核：垫在贴图之下，借 screen 混合把星体暗部整体提亮 -->
-                <circle :cx="p.x" :cy="p.y" :r="p.r * 1.15" :fill="p.hue" opacity="0.55" />
-                <!-- 常态亮边：让星体始终有清晰的轮廓光，不显暗 -->
-                <circle
-                  :cx="p.x"
-                  :cy="p.y"
-                  :r="p.r * 1.48"
-                  fill="none"
-                  :stroke="p.hue"
-                  stroke-width="1.1"
-                  opacity="0.6"
-                />
-                <!-- 修炼中的奇遇星：金环流转 -->
-                <circle
-                  v-if="activeId === p.id"
-                  class="p-ring"
-                  :cx="p.x"
-                  :cy="p.y"
-                  :r="p.r * 1.9"
-                  fill="none"
-                  stroke="#ffe27a"
-                  stroke-width="1.2"
-                  stroke-dasharray="10 14"
-                />
-                <!-- 星球贴图 -->
-                <image
-                  class="p-img"
-                  :href="p.img"
-                  :x="p.x - p.r * 1.7"
-                  :y="p.y - p.r * 1.7"
-                  :width="p.r * 3.4"
-                  :height="p.r * 3.4"
-                  :clip-path="`url(#pc-${p.id})`"
-                  preserveAspectRatio="xMidYMid slice"
-                />
-                <text class="p-name" :x="p.x" :y="p.y + p.r + 18">{{ p.name }}</text>
-                <text
-                  class="p-left"
-                  :class="activeId === p.id ? 'on' : 'ep-tag'"
-                  :x="p.x"
-                  :y="p.y + p.r + 31"
-                >
-                  {{ activeId === p.id ? '修炼中' : isDrained(p) ? '无法修行' : isEventDone(p) ? '已探明' : p.tag }}
-                </text>
+                <text class="p-left" :x="p.x" :y="p.y + p.r + 31">{{ starLeftText(p) }}</text>
               </g>
             </svg>
           </div>
 
-          <!-- ---------- 奇遇状态栏（当前触发的奇遇抉择结果） ---------- -->
-          <transition name="fade">
-            <div v-if="ev.planet && ev.chosen !== null" class="cult-bar ev-bar">
-              <span class="cult-dot" aria-hidden="true"></span>
-              <span class="cult-name">{{ ev.planet.name }} · 奇缘已了</span>
-              <span class="cult-info">{{ ev.planet.options[ev.chosen].text }}</span>
-              <button class="cult-exit" @click="closeEvent">领会离去</button>
-            </div>
-          </transition>
-
-          <!-- ---------- 星中修炼状态栏 ---------- -->
-          <transition name="fade">
-            <div v-if="activePlanet" class="cult-bar">
-              <span class="cult-dot" aria-hidden="true"></span>
-              <span class="cult-name">{{ activePlanet.name }} · 修炼中</span>
-              <span class="cult-info">
-                三秒一息 · 修为 +{{ GAIN_PER_TICK }} · 本次入星已得 +{{ sessionGain }} · 此星灵蕴尚余
-                {{ b.state.planets[activePlanet.id].left }}
-              </span>
-              <button class="cult-exit" @click="exitPlanet">离开星球</button>
-            </div>
-          </transition>
+          <!-- ---------- 底部图例 ---------- -->
           <div class="map-legend">
-            <span class="lg"><i style="background: #6fe9ff"></i>下界灵星</span>
-            <span class="lg"><i style="background: #ffd76a"></i>中界灵星</span>
-            <span class="lg"><i style="background: #ff9a4d"></i>上界灵星</span>
-            <span class="lg"><i style="background: #ffe27a"></i>古神之地</span>
-            <span class="lg"><i style="background: #8affc4"></i>奇遇之星 · 一探便定</span>
-            <span class="lg-tip">每星灵蕴一万；身临星中，三秒一息修为自长；灵蕴耗尽则无法修行</span>
+            <span class="lg"><i style="background: #6fe9ff"></i>🔵 下界灵星</span>
+            <span class="lg"><i style="background: #ffd76a"></i>🟡 中界灵星</span>
+            <span class="lg"><i style="background: #ff9a4d"></i>🟠 上界灵星</span>
+            <span class="lg"><i style="background: #ffe27a"></i>🌟 古神之地</span>
+            <span class="lg"><i style="background: #8affc4"></i>🟢 奇遇之星</span>
+            <span class="lg-tip">
+              点星球进入修炼，每星灵蕴一万；奇遇之星一探便定；灵蕴偏低星光黯淡，耗尽则微光熄灭、不可修行与寻踪
+            </span>
           </div>
         </div>
       </div>
@@ -325,33 +238,38 @@
       </div>
     </transition>
 
-    <!-- ================= 星球抉择弹窗（在此修炼 / 前往探查 / 离去） ================= -->
+    <!-- ================= 星域面板（星球名称 + 类型 + 当前灵蕴 · 三按钮 + 离去） ================= -->
     <transition name="fade">
-      <div v-if="pc.planet" class="bz-mask" @click.self="closeChoice">
+      <div v-if="pc.star" class="bz-mask" @click.self="closeChoice">
         <div class="bz-modal ev-modal">
-          <p class="ev-tag">【{{ planetTag(pc.planet) }}】</p>
-          <p class="modal-title">{{ pc.planet.name }}</p>
-          <p class="ev-desc">{{ planetDesc(pc.planet) }}</p>
+          <p class="ev-tag">【{{ pc.star.tag }}】</p>
+          <p class="modal-title">{{ pc.star.name }}</p>
+          <!-- 专属开场简介：点开星球第一眼展示 -->
+          <p class="ev-desc">{{ pc.star.intro }}</p>
+          <p v-if="pc.egg" class="ev-egg">❖ 此星与你本源相连，古神之力呼应本尊 ❖</p>
+          <p v-if="pc.hint" class="ev-hint">{{ pc.hint }}</p>
           <p class="pc-left">
-            {{
-              isDrained(pc.planet)
-                ? '此星灵蕴已尽 · 无法修行'
-                : `此星灵蕴尚余 ${planetLeft(pc.planet)} · 身临星中三秒一息，修为 +${GAIN_PER_TICK}`
-            }}
+            {{ isDrained(pc.star) ? '此星灵蕴已尽 · 星光熄灭，无法修行与寻踪' : `此星灵蕴尚余 ${starLeft(pc.star)}` }}
           </p>
           <div class="ev-opts">
-            <button class="ev-btn" :disabled="isDrained(pc.planet)" @click="pickCultivate">
-              {{ activeId === pc.planet.id ? '继续修炼' : '在此修炼' }}
+            <button class="ev-btn" :disabled="starLeft(pc.star) < SIT_COST" @click="doSit">
+              静坐吐纳 · 消耗灵蕴 {{ SIT_COST }}
+            </button>
+            <button class="ev-btn" :disabled="starLeft(pc.star) < TREK_COST" @click="doTrek">
+              星域寻踪 · 消耗灵蕴 {{ TREK_COST }}
             </button>
             <button
-              v-if="isEventPlanet(pc.planet) && !isEventDone(pc.planet)"
-              class="ev-btn"
-              @click="pickExplore"
+              v-if="pc.star.secret"
+              class="ev-btn secret-btn"
+              :class="{ ready: secretUnlocked(pc.star) }"
+              :disabled="!secretUnlocked(pc.star) || starLeft(pc.star) < SECRET_COST"
+              @click="doSecret"
             >
-              前往探查 · {{ pc.planet.tag }}
-            </button>
-            <button v-if="hasExplore(pc.planet)" class="ev-btn" @click="pickExploreSpots">
-              探星寻缘 · 三择其一
+              {{
+                secretUnlocked(pc.star)
+                  ? `秘境深探 · 消耗灵蕴 ${SECRET_COST}`
+                  : `秘境深探 · 再寻踪 ${SECRET_UNLOCK_COUNT - exploreCount(pc.star)} 次解锁`
+              }}
             </button>
             <button class="ev-btn ev-btn-leave" @click="closeChoice">离去</button>
           </div>
@@ -359,65 +277,35 @@
       </div>
     </transition>
 
-    <!-- ================= 奇遇抉择弹窗 ================= -->
+    <!-- ================= 星域寻踪 / 秘境深探 事件弹窗 ================= -->
     <transition name="fade">
-      <div v-if="ev.planet" class="bz-mask" @click.self="closeEvent">
+      <div v-if="adv.star" class="bz-mask" @click.self="closeAdv">
         <div class="bz-modal ev-modal">
-          <p class="ev-tag">【{{ ev.planet.tag }}】</p>
-          <p class="modal-title">{{ ev.planet.name }}</p>
-          <p class="ev-desc">{{ ev.planet.desc }}</p>
+          <p class="ev-tag">【{{ adv.title }}】</p>
+          <p class="modal-title">{{ adv.star.name }}</p>
+          <p class="ev-desc">{{ adv.star.intro }}</p>
 
-          <!-- 未抉择：两个选项 -->
-          <div v-if="ev.chosen === null" class="ev-opts">
+          <!-- 抉择类事件：两念之间，一念定夺 -->
+          <div v-if="adv.event && !adv.result" class="ev-opts">
+            <p class="pc-left">{{ adv.event.prompt }}</p>
             <button
-              v-for="(o, i) in ev.planet.options"
+              v-for="(o, i) in adv.event.options"
               :key="i"
               class="ev-btn"
-              @click="chooseEvent(i)"
+              @click="chooseAdvOption(i)"
             >
               {{ o.label }}
             </button>
           </div>
 
-          <!-- 已抉择：结果提示 -->
-          <template v-else>
-            <p class="ev-result">{{ ev.planet.options[ev.chosen].text }}</p>
-            <button class="modal-btn" @click="closeEvent">领 悟</button>
-          </template>
-        </div>
-      </div>
-    </transition>
-
-    <!-- ================= 探星寻缘弹窗（点位三择 · 随机机缘/残念/险情） ================= -->
-    <transition name="fade">
-      <div v-if="xp.planet" class="bz-mask" @click.self="closeExplore">
-        <div class="bz-modal ev-modal">
-          <p class="ev-tag">【{{ EXPLORES[xp.planet.id].tag }} · 探星寻缘】</p>
-          <p class="modal-title">{{ xp.planet.name }}</p>
-          <p class="ev-desc">{{ EXPLORES[xp.planet.id].scene }}</p>
-
-          <!-- 未探：三处点位任选 -->
-          <div v-if="!xp.result" class="ev-opts">
-            <p class="pc-left">择一处点位探访 · 机缘、残念与险情，皆在一念之间</p>
-            <button
-              v-for="(s, i) in EXPLORES[xp.planet.id].spots"
-              :key="i"
-              class="ev-btn"
-              @click="pickSpot(i)"
-            >
-              前往{{ s }}
-            </button>
-            <button class="ev-btn ev-btn-leave" @click="closeExplore">离去</button>
-          </div>
-
-          <!-- 已探：随机事件结果 -->
-          <template v-else>
+          <!-- 机缘 / 凶险 / 抉择已定：结果 -->
+          <template v-else-if="adv.result">
             <p class="ev-result">
-              <b class="xp-type" :class="'xp-' + xp.result.idx">{{ xp.result.type }} · {{ xp.result.spot }}</b>
+              <b class="xp-type" :class="'xp-' + adv.result.cls">{{ adv.result.type }}</b>
               <br />
-              {{ xp.result.text }}
+              {{ adv.result.text }}
             </p>
-            <button class="modal-btn" @click="closeExplore">领 悟</button>
+            <button class="modal-btn" @click="closeAdv">领 悟</button>
           </template>
         </div>
       </div>
@@ -483,261 +371,159 @@ const QUOTES = [
  * 灵蕴耗尽即「枯竭」，永久不可再修；余量随道号存入 localStorage
  * ============================================================= */
 
-/** 星球目录：tier 决定灵蕴区间；x/y/r 为星图坐标与星体大小；img 为星球贴图 */
-const PLANETS = [
-  { id: 'zhuque', name: '朱雀星', tier: 1, x: 170, y: 140, r: 10, hue: '#ff7a59', img: imgZhuque },
-  { id: 'tianyun', name: '天运星', tier: 1, x: 300, y: 90, r: 8, hue: '#6fe9ff', img: imgTianyun },
-  { id: 'luotian', name: '罗天星', tier: 2, x: 430, y: 150, r: 12, hue: '#ffd76a', img: imgLuotian },
-  { id: 'qinggang', name: '青罡星', tier: 2, x: 560, y: 100, r: 9, hue: '#7dff9e', img: imgQinggang },
-  { id: 'xiaoyue', name: '啸月星', tier: 2, x: 650, y: 180, r: 8, hue: '#b8a6ff', img: imgXiaoyue },
-  { id: 'youming', name: '幽冥星', tier: 3, x: 240, y: 262, r: 11, hue: '#9b8cff', img: imgYouming },
-  { id: 'lihuo', name: '离火星', tier: 3, x: 390, y: 300, r: 10, hue: '#ff9a4d', img: imgLihuo },
-  { id: 'yunshen', name: '陨神星', tier: 3, x: 540, y: 268, r: 12, hue: '#ff6a8a', img: imgYunshen },
-  { id: 'gushen', name: '古神星', tier: 4, x: 680, y: 318, r: 15, hue: '#ffe27a', img: imgGushen }
+/** 星域类别：0 奇遇之星 / 1 下界灵星 / 2 中界灵星 / 3 上界灵星 / 4 古神之地 */
+const CAT_NAME = { 0: '奇遇之星', 1: '下界灵星', 2: '中界灵星', 3: '上界灵星', 4: '古神之地' }
+
+/* ---------------- 星域玩法消耗 ---------------- */
+/** 静坐吐纳：每次消耗灵蕴 */
+const SIT_COST = 6
+/** 静坐吐纳：每次稳定所得修为 */
+const SIT_GAIN = 15
+/** 星域寻踪：每次消耗灵蕴 */
+const TREK_COST = 22
+/** 秘境深探：每次消耗灵蕴 */
+const SECRET_COST = 75
+/** 秘境深探解锁条件：此星完成 N 次星域寻踪 */
+const SECRET_UNLOCK_COUNT = 3
+
+/** 星球目录：cat 决定星域类别与寻踪概率倾斜；secret 可开秘境深探；luck 奇遇之星一探便定 */
+const STARS = [
+  { id: 'qinglan', name: '青岚星', cat: 0, tag: '凡星 · 奇遇之星', luck: true, x: 95, y: 190, r: 10, hue: '#8affc4', img: imgQinggang, intro: '星风柔和，常生莫名道念，适合静心观悟本心。' },
+  { id: 'zhuque', name: '朱雀星', cat: 1, tag: '下界灵星', x: 170, y: 140, r: 10, hue: '#ff7a59', img: imgZhuque, intro: '岁月悠长，无数修士在此起落，处处藏着旧怨残念。' },
+  { id: 'tianyun', name: '天运星', cat: 1, tag: '下界灵星', x: 300, y: 90, r: 8, hue: '#6fe9ff', img: imgTianyun, intro: '星道流转不定，机缘飘忽，福祸往往只在一念之间。' },
+  { id: 'youming', name: '幽冥星', cat: 1, tag: '下界灵星', x: 240, y: 262, r: 11, hue: '#9b8cff', img: imgYouming, intro: '幽雾常年不散，沉睡着无数久远逝去的残魂。' },
+  { id: 'manhuang', name: '蛮荒妖星', cat: 1, tag: '下界灵星 · 妖星', x: 180, y: 348, r: 10, hue: '#ff6a8a', img: imgYouming, intro: '妖气浩荡，万兽嘶吼，野性之力在星壤间翻涌。' },
+  { id: 'lihuo', name: '离火星', cat: 3, tag: '上界灵星', x: 390, y: 300, r: 10, hue: '#ff9a4d', img: imgLihuo, intro: '烈焰亘古不息，火气灼心，杀伐之气萦绕四方。' },
+  { id: 'luotian', name: '罗天星', cat: 2, tag: '中界灵星', x: 430, y: 150, r: 12, hue: '#ffd76a', img: imgLuotian, intro: '曾经繁盛的星域，如今灵气渐衰，只剩零星遗迹。' },
+  { id: 'duanxu', name: '断墟星', cat: 4, tag: '古遗迹 · 古神之地', secret: true, x: 485, y: 352, r: 10, hue: '#f2df9e', img: imgLuotian, intro: '万古战场残垣，深埋古神时代的破碎秘辛。' },
+  { id: 'yunshen', name: '陨神星', cat: 3, tag: '上界灵星', x: 540, y: 268, r: 12, hue: '#ff6a8a', img: imgYunshen, intro: '无数修士陨落于此，不散杀念长久盘旋。' },
+  { id: 'guyuanxing', name: '古神残星', cat: 4, tag: '古神之地 · 本尊专属', secret: true, x: 585, y: 38, r: 11, hue: '#ffe27a', img: imgGushen, intro: '古神碎裂星辰，与你的本源隐隐共鸣。' },
+  { id: 'qinggang', name: '青罡星', cat: 0, tag: '奇遇之星', luck: true, x: 560, y: 100, r: 9, hue: '#7dff9e', img: imgQinggang, intro: '罡风呼啸，磨砺心神，最容易生出全新道悟。' },
+  { id: 'xiaoyue', name: '啸月星', cat: 1, tag: '下界灵星', x: 650, y: 180, r: 8, hue: '#b8a6ff', img: imgXiaoyue, intro: '月华万古长明，清冷孤寂，常有故人残念浮现。' },
+  { id: 'gushen', name: '古神星', cat: 4, tag: '古神之地', secret: true, x: 680, y: 318, r: 15, hue: '#ffd76a', img: imgGushen, intro: '古神沉眠之地，威压沉沉，秘藏无数。' },
+  { id: 'jimie', name: '域外寂灭星', cat: 1, tag: '下界灵星 · 高危', secret: true, x: 748, y: 292, r: 11, hue: '#8a7dff', img: imgXiaoyue, intro: '寂灭之力弥漫，万物归于沉寂，踏入便是险地。' }
 ]
 
 /** 每颗星球可修炼的灵蕴总量（固定一万） */
 const PLANET_TOTAL = 10000
 
-const TIER_NAME = { 1: '下界灵星', 2: '中界灵星', 3: '上界灵星', 4: '古神之地' }
-
 /* =============================================================
- * 奇遇之星：五颗特异星辰，点击触发「一探便定」的奇遇抉择
- * 每星只能抉择一次，选定即「已探明」；效果随存档一并保存
- * fx 字段：exp 本尊修为 / daoxin 道心 / guyuan 古神底蕴 / zhonian 执念 / yaoyuan 妖元
+ * 星域寻踪：事件池（按星域类别倾斜概率）
+ * 机缘类（灵草 / 残念感悟 / 玉简碎片）、抉择类（顺念杀伐 / 观而不执）、
+ * 凶险类（禁制灵蕴流失 / 戾气伤道心）；古神之地与域外寂灭星有专属事件
+ * fx 字段：exp 修为 / daoxin 道心 / guyuan 古神底蕴 / zhonian 执念 / yaoyuan 妖元 / yujianSui 玉简碎片
+ * lingyun 字段：额外流失的此星灵蕴
  * ============================================================= */
-const EVENT_PLANETS = [
-  {
-    id: 'qinglan',
-    name: '青岚星',
-    tag: '凡星',
-    x: 95,
-    y: 190,
-    r: 10,
-    hue: '#8affc4',
-    img: imgQinggang,
-    desc: '灵气平和的凡界星辰。',
-    options: [
-      { label: '静心修炼', text: '吸纳星辰灵气，修为微涨。修为 + 8', fx: { exp: 8 } },
-      { label: '稍作停留便离去', text: '此地灵气浅薄，你选择继续远行。无增减', fx: {} }
-    ]
-  },
-  {
-    id: 'duanxu',
-    name: '断墟星',
-    tag: '古遗迹',
-    x: 485,
-    y: 352,
-    r: 10,
-    hue: '#c9a46a',
-    img: imgLuotian,
-    desc: '远古修士陨落之地，残阵隐现。',
-    options: [
-      { label: '深入探寻', text: '寻得一缕残道印记，道心 + 5，却触动禁制。', fx: { daoxin: 5 } },
-      { label: '在外观望', text: '风险难测，你不愿贸然涉险，转身离开。', fx: {} }
-    ]
-  },
-  {
-    id: 'guyuanxing',
-    name: '古神残星',
-    tag: '本尊专属',
-    x: 585,
-    y: 38,
-    r: 11,
-    hue: '#ffe27a',
-    img: imgGushen,
-    desc: '古神尸骸所化，弥漫原始神息。',
-    options: [
-      { label: '本尊凝神感悟', text: '神源入体，古神底蕴大增。古神底蕴 + 12', fx: { guyuan: 12 } },
-      { label: '仅仅旁观，不强行汲取', text: '神息狂暴，不宜久留，你默默记下此地位置。', fx: {} }
-    ]
-  },
-  {
-    id: 'manhuang',
-    name: '蛮荒妖星',
-    tag: '妖星',
-    x: 180,
-    y: 348,
-    r: 10,
-    hue: '#ff4d6a',
-    img: imgYouming,
-    desc: '凶妖盘踞，嘶吼自大地传来。',
-    options: [
-      {
-        label: '出手镇压妖兽',
-        text: '激战取胜，得妖元，修为 + 15；道心小幅动荡。',
-        fx: { exp: 15, yaoyuan: 10, daoxin: -2 }
-      },
-      { label: '绕道避开', text: '不愿无谓厮杀，你悄然掠过这颗星辰。', fx: {} }
-    ]
-  },
-  {
-    id: 'jimie',
-    name: '域外寂灭星',
-    tag: '高危',
-    x: 748,
-    y: 292,
-    r: 11,
-    hue: '#8a7dff',
-    img: imgXiaoyue,
-    desc: '死气弥漫，容易滋生心魔。',
-    options: [
-      {
-        label: '逆流而入夺造化',
-        text: '险死还生，收获丰厚修为，执念 + 10。',
-        fx: { exp: 50, zhonian: 10 }
-      },
-      { label: '立刻远遁', text: '寂灭之力可怖，你果断抽身离去，保全自身。', fx: {} }
-    ]
-  }
+
+/** 类别寻踪权重：机缘 / 抉择 / 凶险（按序判定） */
+const TREK_WEIGHTS = {
+  0: [0.6, 0.25, 0.15], // 奇遇之星：更易出道心感悟
+  1: [0.42, 0.33, 0.25], // 下界灵星：机缘均衡
+  2: [0.45, 0.3, 0.25], // 中界灵星
+  3: [0.3, 0.5, 0.2], // 上界灵星：更易出现杀念、极境诱惑抉择
+  4: [0.45, 0.25, 0.3] // 古神之地：多见古神道痕与古神残念
+}
+
+/** 机缘类事件池（通用） */
+const TREK_FORTUNE = [
+  { type: '机缘', text: '石缝间寻得灵草，收为己用，修为 + 7', fx: { exp: 7 } },
+  { type: '机缘', text: '一缕久远残念流转，你从中感悟，道心 + 3', fx: { daoxin: 3 } },
+  { type: '机缘', text: '寻到玉简碎片，其上刻着模糊道痕，玉简碎片 + 1', fx: { yujianSui: 1 } }
 ]
 
-/** 全部星球：灵蕴星 + 奇遇星（奇遇星同样可入星修炼，灵蕴亦为一万） */
-const ALL_PLANETS = [...PLANETS, ...EVENT_PLANETS]
+/** 机缘类事件池（奇遇之星：道心感悟更盛） */
+const TREK_FORTUNE_LUCK = [
+  { type: '机缘', text: '道心感悟：星风拂过，久悬之惑豁然开朗，道心 + 5', fx: { daoxin: 5 } },
+  { type: '机缘', text: '石缝间寻得灵草，收为己用，修为 + 7', fx: { exp: 7 } },
+  { type: '机缘', text: '寻到玉简碎片，其上刻着模糊道痕，玉简碎片 + 1', fx: { yujianSui: 1 } }
+]
+
+/** 机缘类事件池（古神之地：古神道痕） */
+const TREK_FORTUNE_GOD = [
+  { type: '机缘', text: '触摸古神道痕，亘古神韵入体，古神底蕴 + 8', fx: { guyuan: 8 } },
+  { type: '机缘', text: '古神道痕映照本心，你从中感悟，道心 + 4', fx: { daoxin: 4 } },
+  { type: '机缘', text: '寻到玉简碎片，其上刻着古神道文，玉简碎片 + 1', fx: { yujianSui: 1 } }
+]
+
+/** 机缘类事件池（域外寂灭星：寂灭之力，风险更高） */
+const TREK_FORTUNE_JIMIE = [
+  { type: '机缘', text: '于寂灭中炼化一缕寂灭之力，修为 + 10', fx: { exp: 10 } },
+  { type: '机缘', text: '星核深处拾得玉简碎片，其上寂灭道文隐现，玉简碎片 + 1', fx: { yujianSui: 1 } }
+]
+
+/** 抉择类事件（通用）：幻象浮现，旧念翻涌 */
+const TREK_CHOICE = {
+  prompt: '幻象浮现，旧念翻涌。',
+  options: [
+    { label: '顺念杀伐', text: '顺念杀伐，戾气裹身，修为 + 14，道心 - 3', fx: { exp: 14, daoxin: -3 }, record: 'shun' },
+    { label: '观而不执', text: '观而不执，心湖澄澈，道心 + 6', fx: { daoxin: 6 }, record: 'shou' }
+  ]
+}
+
+/** 抉择类事件（域外寂灭星：风险奖励差距更大） */
+const TREK_CHOICE_JIMIE = {
+  prompt: '幻象浮现，旧念翻涌，寂灭之力在幻象尽头低语。',
+  options: [
+    { label: '顺念杀伐', text: '顺念杀伐，寂灭助力，修为 + 28，道心 - 5', fx: { exp: 28, daoxin: -5 }, record: 'shun' },
+    { label: '观而不执', text: '观而不执，寂灭不侵，道心 + 8', fx: { daoxin: 8 }, record: 'shou' }
+  ]
+}
+
+/** 凶险类事件池（通用） */
+const TREK_PERIL = [
+  { type: '凶险', text: '不慎触到隐匿禁制，灵蕴额外流失一截', lingyun: 12 },
+  { type: '凶险', text: '星间戾气侵入心神，心神动荡，道心 - 2', fx: { daoxin: -2 } }
+]
+
+/** 凶险类事件池（古神之地：古神残念） */
+const TREK_PERIL_GOD = [
+  { type: '凶险', text: '古神残念侵染心神，久久不散，道心 - 4', fx: { daoxin: -4 } },
+  { type: '凶险', text: '不慎触到隐匿禁制，灵蕴额外流失一截', lingyun: 14 },
+  { type: '凶险', text: '狂暴神息冲撞道基，修为 - 6', fx: { exp: -6 } }
+]
+
+/** 凶险类事件池（域外寂灭星：更高危） */
+const TREK_PERIL_JIMIE = [
+  { type: '凶险', text: '不慎触到隐匿禁制，灵蕴额外流失一截', lingyun: 18 },
+  { type: '凶险', text: '寂灭之力蚀骨，万物沉寂压心，道心 - 4', fx: { daoxin: -4 } },
+  { type: '凶险', text: '寂灭之气侵入道基，修为 - 8', fx: { exp: -8 } }
+]
 
 /* =============================================================
- * 探星寻缘：每颗星的场景、探险点位与随机事件文案
- * 点位随机触发「机缘 / 残念 / 险情」三选一，效果即刻生效并入档
- * events 权重：机缘 42% · 残念 33% · 险情 25%
- * fx 字段与奇遇同款：exp 修为 / daoxin 道心 / guyuan 古神底蕴 / zhonian 执念 / yaoyuan 妖元
+ * 秘境深探：限古神残星 / 古神星 / 断墟星 / 域外寂灭星
+ * 解锁条件：此星完成 3 次星域寻踪；消耗灵蕴 75，高风险高回报
  * ============================================================= */
-const EXPLORES = {
-  qinglan: {
-    tag: '凡星',
-    scene: '平缓凡界山林，草木含灵。',
-    spots: ['灵泉', '林间古木', '土坡洞府'],
-    events: [
-      { type: '机缘', text: '汲取灵泉灵气，修为 + 7', fx: { exp: 7 } },
-      { type: '残念', text: '过往修士残念驻足，道心微动，执念 + 2', fx: { zhonian: 2 } },
-      { type: '险情', text: '普通瘴气侵扰，小幅耗损修为，修为 - 2', fx: { exp: -2 } }
-    ]
-  },
-  zhuque: {
-    tag: '上界灵星',
-    scene: '火山与古殿交织，地火长燃。',
-    spots: ['朱雀祭坛', '熔岩裂隙', '古老殿门'],
-    events: [
-      { type: '机缘', text: '观朱雀道痕，修为 + 10', fx: { exp: 10 } },
-      { type: '残念', text: '朱雀一脉修士残念不散，执念 + 3', fx: { zhonian: 3 } },
-      { type: '险情', text: '地火翻涌，仓促避让，修为 - 4', fx: { exp: -4 } }
-    ]
-  },
-  tianyun: {
-    tag: '下界灵星',
-    scene: '云雾缭绕，气运流转不定。',
-    spots: ['运道石碑', '云间石台', '灵花谷'],
-    events: [
-      { type: '机缘', text: '得一缕天运加持，道心 + 4', fx: { daoxin: 4 } },
-      { type: '残念', text: '求道者不甘的残念，执念 + 3', fx: { zhonian: 3 } },
-      { type: '险情', text: '气运紊乱，心神恍惚，道心 - 1', fx: { daoxin: -1 } }
-    ]
-  },
-  youming: {
-    tag: '下界灵星',
-    scene: '幽暗幽林，黑雾弥漫不散。',
-    spots: ['幽冥古坟', '忘川水潭', '黑暗洞府'],
-    events: [
-      { type: '机缘', text: '感悟幽冥之道，修为 + 9', fx: { exp: 9 } },
-      { type: '残念', text: '亡魂残念诉说遗憾，执念 + 5', fx: { zhonian: 5 } },
-      { type: '险情', text: '阴寒侵蚀神魂，修为 - 5', fx: { exp: -5 } }
-    ]
-  },
-  manhuang: {
-    tag: '妖星',
-    scene: '原始蛮荒密林，妖兽嘶吼不绝。',
-    spots: ['妖巢', '灵果树', '兽骨祭坛'],
-    events: [
-      { type: '机缘', text: '斩杀妖兽，收取妖元，修为 + 14', fx: { exp: 14, yaoyuan: 5 } },
-      { type: '残念', text: '妖兽灵识残念哀求，道心 + 4', fx: { daoxin: 4 } },
-      { type: '险情', text: '妖兽合围，不敌遁走，修为 - 5', fx: { exp: -5 } }
-    ]
-  },
-  lihuo: {
-    tag: '上界灵星',
-    scene: '无边火海，赤色戈壁千里。',
-    spots: ['离火道台', '火晶矿', '焚风峡谷'],
-    events: [
-      { type: '机缘', text: '离火炼体，肉身增益，修为 + 10', fx: { exp: 10 } },
-      { type: '残念', text: '玩火修士残念困于火中，执念 + 3', fx: { zhonian: 3 } },
-      { type: '险情', text: '大火突袭，灼伤道体，修为 - 4', fx: { exp: -4 } }
-    ]
-  },
-  luotian: {
-    tag: '中界灵星',
-    scene: '星辰垂落的高原，星辉满地。',
-    spots: ['落星台', '星晶洞穴', '观星古亭'],
-    events: [
-      { type: '机缘', text: '吸纳星力，修为 + 11', fx: { exp: 11 } },
-      { type: '残念', text: '观星大能残念问道，执念 + 4', fx: { zhonian: 4 } },
-      { type: '险情', text: '星屑风暴袭来，匆忙躲避，修为 - 3', fx: { exp: -3 } }
-    ]
-  },
-  duanxu: {
-    tag: '遗迹星',
-    scene: '破碎崩塌的上古废墟，道则残缺。',
-    spots: ['残碑', '破碎法阵', '陨落道台'],
-    events: [
-      { type: '机缘', text: '破译残碑道文，道心 + 6', fx: { daoxin: 6 } },
-      { type: '残念', text: '陨落修士残念拦路论道，执念 + 4', fx: { zhonian: 4 } },
-      { type: '险情', text: '隐匿禁制触发，仓促退开，修为 - 3', fx: { exp: -3 } }
-    ]
-  },
-  qinggang: {
-    tag: '奇道之星',
-    scene: '罡风呼啸的高空崖地。',
-    spots: ['罡风石台', '风穴', '道纹石壁'],
-    events: [
-      { type: '机缘', text: '参悟罡风道韵，修为 + 9', fx: { exp: 9 } },
-      { type: '残念', text: '苦修风道之人残念，执念 + 3', fx: { zhonian: 3 } },
-      { type: '险情', text: '狂暴罡风割体，修为 - 3', fx: { exp: -3 } }
-    ]
-  },
-  yunshen: {
-    tag: '下界灵星',
-    scene: '巨大神尸残骸化就的大地。',
-    spots: ['神骨沟壑', '神血潭', '碎神台'],
-    events: [
-      { type: '机缘', text: '拾取一丝神之气息，古神底蕴 + 6', fx: { guyuan: 6 } },
-      { type: '残念', text: '陨落神祇残念低语，执念 + 6', fx: { zhonian: 6 } },
-      { type: '险情', text: '残存神威压身，道心 - 3', fx: { daoxin: -3 } }
-    ]
-  },
-  guyuanxing: {
-    tag: '古神之地',
-    scene: '残破古神躯体所化大地，神息苍茫。',
-    spots: ['神脉', '神眼洞窟', '古神手掌遗迹'],
-    events: [
-      { type: '机缘', text: '感悟古神道则，古神底蕴 + 11', fx: { guyuan: 11 } },
-      { type: '残念', text: '古神残念呢喃，心神震荡，执念 + 5', fx: { zhonian: 5 } },
-      { type: '险情', text: '狂暴神息冲击识海，修为 - 6', fx: { exp: -6 } }
-    ]
-  },
-  xiaoyue: {
-    tag: '中界灵星',
-    scene: '月夜荒原，狼啸山谷。',
-    spots: ['月泉', '望月石台', '狼神旧巢'],
-    events: [
-      { type: '机缘', text: '月华洗练神魂，道心 + 5', fx: { daoxin: 5 } },
-      { type: '残念', text: '望月苦修者残念，执念 + 3', fx: { zhonian: 3 } },
-      { type: '险情', text: '月影幻术扰心，道心 - 2', fx: { daoxin: -2 } }
-    ]
-  },
-  gushen: {
-    tag: '古神之地',
-    scene: '完整古神道场，宏大苍茫。',
-    spots: ['古神王座', '本源神泉', '道源石柱'],
-    events: [
-      { type: '机缘', text: '触碰本源神源，古神底蕴 + 15', fx: { guyuan: 15 } },
-      { type: '残念', text: '远古古神残存意志，执念 + 7', fx: { zhonian: 7 } },
-      { type: '险情', text: '古神道威过重，难以承载，修为 - 7', fx: { exp: -7 } }
-    ]
-  }
+
+/** 古神三颗的秘境事件池：古神残魂 / 远古道痕 / 完整玉简 / 古神印记 / 戾气侵染 */
+const SECRET_EVENTS_GOD = [
+  { type: '秘缘', text: '古神残魂苏醒低语，授你远古道痕，古神底蕴 + 15', fx: { guyuan: 15 } },
+  { type: '秘缘', text: '秘境深处寻得完整玉简，其上古神道文流转，玉简碎片 + 5', fx: { yujianSui: 5 } },
+  { type: '秘缘', text: '夺得一枚古神印记，神纹烙入道躯，古神底蕴 + 18，执念 + 4', fx: { guyuan: 18, zhonian: 4 } },
+  { type: '凶险', text: '古神戾气侵染，道心动摇，道心 - 5，修为 - 6', fx: { daoxin: -5, exp: -6 } }
+]
+
+/** 域外寂灭星秘境抉择：以身承载寂灭之力（大收益大代价）或静心抵御 */
+const SECRET_CHOICE_JIMIE = {
+  prompt: '寂灭之力如潮涌来，可承载，可抵御。',
+  options: [
+    {
+      label: '以身承载寂灭之力',
+      text: '以身承载寂灭之力，险死还生，修为 + 60，执念 + 8，道心 - 4',
+      fx: { exp: 60, zhonian: 8, daoxin: -4 },
+      record: 'shun'
+    },
+    { label: '静心抵御，顺势参悟', text: '静心抵御，于寂灭中悟出守御之道，道心 + 10', fx: { daoxin: 10 }, record: 'shou' }
+  ]
 }
+
+/* =============================================================
+ * 开辟诸星：每星灵蕴皆为固定一万
+ * ============================================================= */
 
 /** 开辟诸星：每星灵蕴皆为固定一万 */
 function genPlanets() {
   const o = {}
-  for (const p of ALL_PLANETS) {
+  for (const p of STARS) {
     o[p.id] = { total: PLANET_TOTAL, left: PLANET_TOTAL }
   }
   return o
@@ -747,6 +533,45 @@ function genPlanets() {
 function isDrained(p) {
   const st = b.state.planets[p.id]
   return !st || st.left <= 0
+}
+
+/** 此星灵蕴余量 */
+function starLeft(p) {
+  const st = b.state.planets[p.id]
+  return st ? st.left : 0
+}
+
+/** 灵蕴视觉状态：0 充足（光亮饱满）/ 1 偏低（星光黯淡）/ 2 耗尽（微光熄灭） */
+function starLingyunState(p) {
+  const left = starLeft(p)
+  if (left <= 0) return 2
+  return left < PLANET_TOTAL * 0.3 ? 1 : 0
+}
+
+/** 星球样式：奇遇之星 / 本尊专属呼吸 / 灵蕴状态视觉联动 */
+function starClass(p) {
+  const s = starLingyunState(p)
+  return {
+    luck: p.luck,
+    god: p.id === 'guyuanxing',
+    dim: s === 1,
+    dark: s === 2
+  }
+}
+
+/** 星球下方文字 */
+function starLeftText(p) {
+  return starLingyunState(p) === 2 ? '灵蕴已尽' : `灵蕴 ${starLeft(p)}`
+}
+
+/** 此星已完成的星域寻踪次数 */
+function exploreCount(p) {
+  return safeNum(b.state.events.explores[p.id])
+}
+
+/** 此星是否已解锁秘境深探（完成 3 次星域寻踪） */
+function secretUnlocked(p) {
+  return exploreCount(p) >= SECRET_UNLOCK_COUNT
 }
 
 const quoteIdx = ref(0)
@@ -789,6 +614,11 @@ function genStats() {
   return { daoxin: 0, guyuan: 0, zhonian: 0, yaoyuan: 0 }
 }
 
+/** 星域行迹：explores 各星寻踪次数 / record 各星抉择（顺恨 shun · 守心 shou）/ items 玉简碎片 */
+function genEvents() {
+  return { explores: {}, record: {}, items: { yujianSui: 0 } }
+}
+
 /** 存档字段安全取整 */
 function safeNum(v) {
   return Math.floor(Number(v) || 0)
@@ -796,8 +626,8 @@ function safeNum(v) {
 
 const b = reactive({
   // exp 本尊修为 / level 当前第几重（0 起）/ planets 各星灵蕴余量
-  // stats 奇缘积淀 / events 已探明的奇遇之星
-  state: { exp: 0, level: 0, planets: genPlanets(), stats: genStats(), events: {} }
+  // stats 奇缘积淀 / events 星域行迹（寻踪次数 · 抉择记录 · 玉简碎片）
+  state: { exp: 0, level: 0, planets: genPlanets(), stats: genStats(), events: genEvents() }
 })
 
 /** 最后修改时间戳（毫秒），用于与数据库比对新旧 */
@@ -814,7 +644,7 @@ function applyState(s) {
   const saved = s.planets && typeof s.planets === 'object' ? s.planets : {}
   const fresh = genPlanets()
   const merged = {}
-  for (const p of ALL_PLANETS) {
+  for (const p of STARS) {
     const sv = saved[p.id]
     if (sv && Number(sv.total) === PLANET_TOTAL && Number(sv.left) >= 0) {
       merged[p.id] = { total: PLANET_TOTAL, left: Math.min(Number(sv.left), PLANET_TOTAL) }
@@ -823,7 +653,7 @@ function applyState(s) {
     }
   }
   b.state.planets = merged
-  // 奇缘积淀与奇遇探明记录（缺省则从零再积）
+  // 奇缘积淀与星域行迹（缺省则从零再积）
   const svStats = s.stats && typeof s.stats === 'object' ? s.stats : {}
   b.state.stats = {
     daoxin: safeNum(svStats.daoxin),
@@ -831,7 +661,14 @@ function applyState(s) {
     zhonian: safeNum(svStats.zhonian),
     yaoyuan: safeNum(svStats.yaoyuan)
   }
-  b.state.events = s.events && typeof s.events === 'object' ? s.events : {}
+  // 星域行迹与旧版奇遇探明记录（旧档结构不同则从零再积）
+  const svEv = s.events && typeof s.events === 'object' ? s.events : {}
+  const svItems = svEv.items && typeof svEv.items === 'object' ? svEv.items : {}
+  b.state.events = {
+    explores: svEv.explores && typeof svEv.explores === 'object' ? svEv.explores : {},
+    record: svEv.record && typeof svEv.record === 'object' ? svEv.record : {},
+    items: { yujianSui: safeNum(svItems.yujianSui) }
+  }
   savedAt = Math.max(savedAt, Math.floor(Number(s.savedAt) || 0))
 }
 
@@ -864,7 +701,11 @@ function hasLocalData() {
   for (const k in b.state.stats) {
     if (safeNum(b.state.stats[k]) > 0) return true
   }
-  return Object.keys(b.state.events).length > 0
+  return (
+    Object.keys(b.state.events.explores).length > 0 ||
+    Object.keys(b.state.events.record).length > 0 ||
+    safeNum(b.state.events.items.yujianSui) > 0
+  )
 }
 
 /** 当前存档快照（用于本地缓存与提交数据库） */
@@ -1032,7 +873,7 @@ onBeforeUnmount(() => {
   clearTimeout(wakeTimer)
   clearTimeout(wakeFallback)
   clearInterval(quoteTimer)
-  stopCultivate(false)
+  clearTimeout(coolTimer)
   // 离开页面前把未落库的改动推上去
   flushOnLeave()
   window.removeEventListener('pagehide', flushOnLeave)
@@ -1114,226 +955,194 @@ function onDao() {
   })
 }
 
-/* ---------------- 星域古图 · 进入星球修炼 ---------------- */
-/** 每三秒增长的本尊修为 */
-const GAIN_PER_TICK = 50
-/** 修炼节拍：三秒一息 */
-const TICK_MS = 3000
-
-/** 当前正在其中修炼的星球 id（同一时间本尊只能身在一星） */
-const activeId = ref(null)
-const activePlanet = computed(() => PLANETS.find(p => p.id === activeId.value) || null)
-/** 本次入星修炼累计所得修为 */
-const sessionGain = ref(0)
-let cultTimer = null
-
-/**
- * 点星球：弹出「在此修炼 / 离去」抉择（灵蕴星与奇遇星同款交互）
- */
-function onPlanet(p) {
-  pc.planet = p
-}
-
-/** 进入星球：开启三秒一息的修炼节拍 */
-function enterPlanet(p) {
-  stopCultivate(false)
-  activeId.value = p.id
-  sessionGain.value = 0
-  emit('toast', `本尊已入「${p.name}」· 开始苦修`)
-  cultTimer = setInterval(() => {
-    const st = b.state.planets[p.id]
-    if (!st || st.left <= 0) {
-      exitPlanet()
-      return
-    }
-    const gain = Math.min(st.left, GAIN_PER_TICK)
-    st.left -= gain
-    b.state.exp += gain
-    sessionGain.value += gain
-    saveState()
-    if (st.left <= 0) {
-      // 灵蕴取尽即枯竭：本尊出星，此星永久不可再修
-      st.left = 0
-      emit('toast', `「${p.name}」灵蕴已枯竭 · 本次入星共得修为 +${sessionGain.value}`)
-      stopCultivate(false)
-    }
-  }, TICK_MS)
-}
-
-/** 离开星球：结算本次入星所得 */
-function exitPlanet() {
-  stopCultivate(true)
-}
-
-/** 停止修炼（toast=true 时结算提示） */
-function stopCultivate(toast) {
-  if (cultTimer) {
-    clearInterval(cultTimer)
-    cultTimer = null
-  }
-  const p = activePlanet.value
-  if (p && toast) {
-    emit('toast', `离开「${p.name}」· 本次入星共得修为 +${sessionGain.value}`)
-  }
-  activeId.value = null
-  sessionGain.value = 0
-}
-
-/* ---------------- 奇遇之星 · 一探便定 ---------------- */
+/* ---------------- 星域古图 · 点星球弹出星域面板 ---------------- */
 /** 奇缘积淀各项名称（用于提示） */
 const FX_NAME = {
   exp: '本尊修为',
   daoxin: '道心',
   guyuan: '古神底蕴',
   zhonian: '执念',
-  yaoyuan: '妖元'
+  yaoyuan: '妖元',
+  yujianSui: '玉简碎片'
 }
 
-const ev = reactive({ planet: null, chosen: null })
+/* ---------------- 星域面板（星球名称 + 类型 + 灵蕴 + 三按钮） ---------------- */
+const pc = reactive({ star: null, egg: false, hint: '' })
 
-/* ---------------- 点星球抉择弹窗（在此修炼 / 前往探查 / 离去） ---------------- */
-const pc = reactive({ planet: null })
-
-/** 某星是否为奇遇之星 */
-function isEventPlanet(p) {
-  return EVENT_PLANETS.some(e => e.id === p.id)
-}
-
-/** 弹窗标签：奇遇星用 tag，灵蕴星用品阶名 */
-function planetTag(p) {
-  const e = EVENT_PLANETS.find(e => e.id === p.id)
-  return e ? e.tag : TIER_NAME[p.tier]
-}
-
-/** 弹窗描述：奇遇星用 desc，灵蕴星用品阶说明 */
-function planetDesc(p) {
-  const e = EVENT_PLANETS.find(e => e.id === p.id)
-  return e ? e.desc : `${TIER_NAME[p.tier]} · 星蕴浩瀚，身临星中三秒一息，修为 +${GAIN_PER_TICK}。`
-}
-
-/** 此星灵蕴余量 */
-function planetLeft(p) {
-  const st = b.state.planets[p.id]
-  return st ? st.left : 0
-}
-
-/** 选「在此修炼」：入星开启三秒一息；已在其中则仅关闭弹窗（修炼不断） */
-function pickCultivate() {
-  const p = pc.planet
-  closeChoice()
-  if (!p || isDrained(p) || activeId.value === p.id) return
-  enterPlanet(p)
-}
-
-/** 选「前往探查」：仅未探明的奇遇星可触发奇遇抉择 */
-function pickExplore() {
-  const p = pc.planet
-  closeChoice()
-  if (!p || !isEventPlanet(p) || isEventDone(p)) return
-  ev.planet = p
-  ev.chosen = null
+/** 点星球：弹出星域面板（专属开场简介 + 抉择余韵提示 + 本源彩蛋） */
+function onStar(p) {
+  pc.star = p
+  // 专属彩蛋：古神残星偶尔呼应本源
+  pc.egg = p.id === 'guyuanxing' && Math.random() < 0.4
+  // 抉择余韵：昔日顺恨 / 守心留下的印记
+  const rec = b.state.events.record[p.id]
+  pc.hint =
+    rec === 'shun' ? '此地尚有你昔日杀伐余韵' : rec === 'shou' ? '此地留有你静心悟道的印记' : ''
 }
 
 function closeChoice() {
-  pc.planet = null
+  pc.star = null
+  pc.egg = false
+  pc.hint = ''
 }
 
-/** 点奇遇之星：同款先弹抉择，探查入口收在弹窗内 */
-function onEventPlanet(p) {
-  pc.planet = p
-}
-
-/** 某奇遇之星是否已探明（缘法已了，不可再探） */
-function isEventDone(p) {
-  return !!b.state.events[p.id]
-}
-
-/** 抉择：生效奇缘积淀，标记已探明并保存存档 */
-function chooseEvent(i) {
-  const p = ev.planet
-  if (!p || ev.chosen !== null) return
-  ev.chosen = i
-  const fx = p.options[i].fx || {}
-  const parts = []
-  for (const k of Object.keys(fx)) {
-    const v = safeNum(fx[k])
-    if (!v) continue
-    if (k === 'exp') {
-      b.state.exp = Math.max(0, b.state.exp + v)
-    } else {
-      b.state.stats[k] = (b.state.stats[k] || 0) + v
-    }
-    parts.push(`${FX_NAME[k]} ${v > 0 ? '+' + v : v}`)
-  }
-  b.state.events[p.id] = true
-  saveState()
-  if (parts.length) emit('toast', parts.join(' · '))
-}
-
-function closeEvent() {
-  ev.planet = null
-  ev.chosen = null
-}
-
-/* ---------------- 探星寻缘 · 点位三择，随机机缘/残念/险情 ---------------- */
-/** 某星是否配有探险点位（配有则在抉择弹窗显示入口） */
-function hasExplore(p) {
-  return !!EXPLORES[p.id]
-}
-
-/** 探星冷却：星缘未复不可连探（毫秒） */
-const EXPLORE_CD = 10000
-let lastExploreAt = 0
-
-/** 探险弹窗状态：planet 当前探的星 / result 已触发的随机事件 */
-const xp = reactive({ planet: null, result: null })
-
-/** 抉择弹窗选「探星寻缘」：冷却中提示，未冷却则打开点位弹窗 */
-function pickExploreSpots() {
-  const p = pc.planet
-  if (!p || !hasExplore(p)) return
-  if (Date.now() - lastExploreAt < EXPLORE_CD) {
-    emit('toast', '星缘未复 · 稍候片刻再探')
+/* ---------------- ① 静坐吐纳（原挂机修行）：消耗灵蕴 6，稳定拿修为 ---------------- */
+function doSit() {
+  const p = pc.star
+  if (!p) return
+  const st = b.state.planets[p.id]
+  if (!st || st.left < SIT_COST) {
+    emit('toast', '此星灵气枯竭，无法静修。')
     return
   }
-  closeChoice()
-  xp.planet = p
-  xp.result = null
+  withCool(900, () => {
+    st.left -= SIT_COST
+    b.state.exp += SIT_GAIN
+    saveState()
+    emit('toast', `星力缓缓入体，你静心修行，修为稳步上涨。本尊修为 +${SIT_GAIN}`)
+  })
 }
 
-/**
- * 择一定点位：加权随机触发机缘(42%)/残念(33%)/险情(25%)，
- * 效果与奇遇同款即刻生效并入档（含数据库同步）
- */
-function pickSpot(spotIdx) {
-  const p = xp.planet
-  if (!p || xp.result) return
-  const data = EXPLORES[p.id]
-  const r = Math.random()
-  const evIdx = r < 0.42 ? 0 : r < 0.75 ? 1 : 2
-  const hit = data.events[evIdx]
+/* ---------------- ② 星域寻踪（探险主玩法）：消耗灵蕴 22 ---------------- */
+/** 事件弹窗状态：star 当前星 / title 弹窗标签 / event 抉择类事件 / result 随机事件结果 */
+const adv = reactive({ star: null, title: '', event: null, result: null })
 
-  const fx = hit.fx || {}
+/** 事件类型标色：机缘绿 / 抉择紫 / 凶险红 */
+function resultCls(ev) {
+  if (ev.type === '机缘' || ev.type === '秘缘') return 0
+  return ev.type === '抉择' ? 1 : 2
+}
+
+/** 统一生效 fx（修为 / 奇缘积淀 / 玉简碎片），返回提示文案 */
+function applyFx(fx) {
+  if (!fx) return []
   const parts = []
   for (const k of Object.keys(fx)) {
     const v = safeNum(fx[k])
     if (!v) continue
     if (k === 'exp') {
       b.state.exp = Math.max(0, b.state.exp + v)
+    } else if (k === 'yujianSui') {
+      b.state.events.items.yujianSui += v
     } else {
       b.state.stats[k] = (b.state.stats[k] || 0) + v
     }
     parts.push(`${FX_NAME[k]} ${v > 0 ? '+' + v : v}`)
   }
-  lastExploreAt = Date.now()
-  xp.result = { idx: evIdx, type: hit.type, spot: data.spots[spotIdx], text: hit.text }
+  return parts
+}
+
+/** 随机事件即刻生效并入档，弹窗切到结果态 */
+function applyTrekResult(p, hit) {
+  const parts = applyFx(hit.fx)
+  if (hit.lingyun) {
+    const st = b.state.planets[p.id]
+    st.left = Math.max(0, st.left - hit.lingyun)
+    parts.push(`此星灵蕴 -${hit.lingyun}`)
+  }
+  adv.result = { type: hit.type, text: hit.text, cls: resultCls(hit) }
   saveState()
   if (parts.length) emit('toast', parts.join(' · '))
 }
 
-function closeExplore() {
-  xp.planet = null
-  xp.result = null
+/** 消耗灵蕴发起寻踪：记录次数后按星域类别倾斜随机事件 */
+function doTrek() {
+  const p = pc.star
+  if (!p) return
+  const st = b.state.planets[p.id]
+  if (!st || st.left < TREK_COST) {
+    emit('toast', '此星灵蕴不足 · 难以寻踪')
+    return
+  }
+  withCool(600, () => {
+    st.left -= TREK_COST
+    b.state.events.explores[p.id] = exploreCount(p) + 1
+    closeChoice()
+    adv.star = p
+    adv.title = '星域寻踪'
+    adv.event = null
+    adv.result = null
+    // 奇遇之星一探便定：第一次寻踪固定为道心感悟机缘，不会随机刷烂事件
+    if (p.luck && exploreCount(p) <= 1) {
+      applyTrekResult(p, TREK_FORTUNE_LUCK[0])
+      return
+    }
+    const [wf, wc] = TREK_WEIGHTS[p.cat]
+    const r = Math.random()
+    if (r < wf) {
+      const pool = p.id === 'jimie'
+        ? TREK_FORTUNE_JIMIE
+        : p.cat === 4
+          ? TREK_FORTUNE_GOD
+          : p.luck
+            ? TREK_FORTUNE_LUCK
+            : TREK_FORTUNE
+      applyTrekResult(p, pool[Math.floor(Math.random() * pool.length)])
+    } else if (r < wf + wc) {
+      adv.event = p.id === 'jimie' ? TREK_CHOICE_JIMIE : TREK_CHOICE
+    } else {
+      const pool = p.id === 'jimie'
+        ? TREK_PERIL_JIMIE
+        : p.cat === 4
+          ? TREK_PERIL_GOD
+          : TREK_PERIL
+      applyTrekResult(p, pool[Math.floor(Math.random() * pool.length)])
+    }
+  })
+}
+
+/** 抉择类事件：选定一念，生效并存档抉择记录（顺恨 / 守心） */
+function chooseAdvOption(i) {
+  const ev = adv.event
+  if (!ev || !adv.star || adv.result) return
+  const o = ev.options[i]
+  const parts = applyFx(o.fx)
+  if (o.record) {
+    b.state.events.record[adv.star.id] = o.record
+  }
+  adv.result = { type: '抉择', text: o.text, cls: 1 }
+  saveState()
+  if (parts.length) emit('toast', parts.join(' · '))
+}
+
+/* ---------------- ③ 秘境深探（限定星球）：消耗灵蕴 75，高风险高回报 ---------------- */
+function doSecret() {
+  const p = pc.star
+  if (!p || !p.secret || !secretUnlocked(p)) return
+  const st = b.state.planets[p.id]
+  if (!st || st.left < SECRET_COST) {
+    emit('toast', '此星灵蕴不足 · 无法深探秘境')
+    return
+  }
+  withCool(600, () => {
+    st.left -= SECRET_COST
+    b.state.events.explores[p.id] = exploreCount(p) + 1
+    closeChoice()
+    adv.star = p
+    adv.title = '秘境深探'
+    adv.event = null
+    adv.result = null
+    if (p.id === 'jimie') {
+      // 域外寂灭星：寂灭之力抉择，风险奖励差距更大
+      adv.event = SECRET_CHOICE_JIMIE
+    } else {
+      // 古神三颗：古神残魂 / 远古道痕 / 完整玉简 / 古神印记 / 戾气侵染
+      const hit = SECRET_EVENTS_GOD[Math.floor(Math.random() * SECRET_EVENTS_GOD.length)]
+      // 专属彩蛋：古神残星偶尔呼应本源
+      if (p.id === 'guyuanxing' && Math.random() < 0.5) {
+        applyTrekResult(p, { ...hit, text: `此星与你本源相连，古神之力呼应本尊。${hit.text}` })
+      } else {
+        applyTrekResult(p, hit)
+      }
+    }
+  })
+}
+
+function closeAdv() {
+  adv.star = null
+  adv.title = ''
+  adv.event = null
+  adv.result = null
 }
 
 /** 尝试突破：修为足够方可一搏；成则踏入新境，败则道心动摇折损修为 */function onBreak() {
@@ -1821,98 +1630,32 @@ function closeExplore() {
   filter: brightness(1.3) saturate(1.15);
 }
 
-/* 星球不再有任何置灰状态：灵蕴耗尽 / 奇遇已探明都不影响亮度，始终明亮可点 */
-
-/* 修炼中的星球：星体泛光、金环流转 */
-.planet.cultivating .p-img {
-  filter: brightness(1.4) saturate(1.25);
+/* ---------- 星球状态视觉联动 ---------- */
+/* 灵蕴偏低：星光黯淡 */
+.planet.dim .p-img {
+  filter: saturate(0.7) brightness(0.72);
 }
 
-.planet.cultivating .p-name {
-  fill: #ffe9a8;
+/* 灵蕴耗尽：星球微光熄灭，不可修行探险 */
+.planet.dark .p-img {
+  filter: saturate(0.15) brightness(0.32) grayscale(0.6);
 }
 
-.p-ring {
+.planet.dark .p-left {
+  fill: rgba(233, 238, 251, 0.4);
+}
+
+/* 秘境深探已解锁：星球外圈淡淡的暗金光纹缓缓流转 */
+.p-secret-ring {
   transform-box: fill-box;
   transform-origin: center;
-  animation: ringSpin 6s linear infinite;
+  animation: ringSpin 14s linear infinite;
 }
 
 @keyframes ringSpin {
   to {
     transform: rotate(360deg);
   }
-}
-
-/* ---------- 星中修炼状态栏 ---------- */
-.cult-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(232, 198, 107, 0.5);
-  background: linear-gradient(100deg, rgba(232, 198, 107, 0.14), rgba(58, 42, 107, 0.3));
-  box-shadow: 0 0 18px rgba(232, 198, 107, 0.18);
-}
-
-.cult-dot {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #ffe27a;
-  box-shadow: 0 0 10px rgba(232, 198, 107, 0.9);
-  animation: cultPulse 1.2s ease-in-out infinite;
-}
-
-@keyframes cultPulse {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.8);
-  }
-
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
-.cult-name {
-  font-family: var(--font-display);
-  font-size: 15px;
-  letter-spacing: 2px;
-  color: var(--gold);
-  text-shadow: 0 0 12px rgba(232, 198, 107, 0.5);
-}
-
-.cult-info {
-  font-size: 12px;
-  letter-spacing: 1px;
-  color: rgba(233, 238, 251, 0.75);
-}
-
-.cult-exit {
-  margin-left: auto;
-  padding: 7px 18px;
-  border-radius: 9px;
-  border: 1px solid rgba(232, 198, 107, 0.45);
-  background: rgba(232, 198, 107, 0.12);
-  color: var(--gold);
-  font-family: inherit;
-  font-size: 13px;
-  letter-spacing: 2px;
-  cursor: pointer;
-  transition: 0.22s;
-}
-
-.cult-exit:hover {
-  color: #1a1023;
-  background: linear-gradient(100deg, var(--gold), #ffe9a8 60%, var(--cyan));
-  border-color: transparent;
 }
 
 .p-name {
@@ -1934,38 +1677,33 @@ function closeExplore() {
   stroke-width: 2px;
 }
 
-/* 修炼中：星球下方文字金光提示 */
-.p-left.on {
-  fill: #ffe9a8;
+/* 奇遇之星：标签用青绿色区分 */
+.planet.luck .p-left {
+  fill: rgba(138, 255, 196, 0.9);
 }
 
-/* 奇遇之星：标签用青色区分，古神残星带金色呼吸 */
-.ep-tag {
-  fill: rgba(111, 233, 255, 0.85);
+/* 奇遇之星基础提亮：青岚、青罡贴近星图暗角，避免被背景薄纱压得过暗 */
+.planet.luck .p-img {
+  filter: brightness(1.5) saturate(1.3);
 }
 
-/* 奇遇之星基础提亮：底部两星贴近星图暗角，避免被背景薄纱压得过暗 */
-.planet.ep .p-img {
-  filter: brightness(1.9) saturate(1.3);
-}
-
-.planet.ep:hover .p-img {
-  filter: brightness(2.1) saturate(1.4);
+.planet.luck:hover .p-img {
+  filter: brightness(1.7) saturate(1.4);
 }
 
 /* 古神残星：在本就明亮的基础上做金色呼吸 */
-.planet.ep.god .p-img {
+.planet.god .p-img {
   animation: godBreath 3.2s ease-in-out infinite;
 }
 
 @keyframes godBreath {
   0%,
   100% {
-    filter: brightness(1.75) saturate(1.25);
+    filter: brightness(1.4) saturate(1.25);
   }
 
   50% {
-    filter: brightness(2.15) saturate(1.4);
+    filter: brightness(1.8) saturate(1.4);
   }
 }
 
@@ -2229,20 +1967,39 @@ function closeExplore() {
   background: rgba(255, 106, 138, 0.08);
 }
 
-.ev-bar {
-  border-color: rgba(111, 233, 255, 0.42);
-  background: linear-gradient(100deg, rgba(111, 233, 255, 0.12), rgba(58, 42, 107, 0.3));
-  box-shadow: 0 0 18px rgba(111, 233, 255, 0.15);
+/* ---------- 星域面板专属：本源彩蛋 / 抉择余韵 / 秘境按钮 ---------- */
+.ev-egg {
+  margin-top: 12px;
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  color: #ffe9a8;
+  text-shadow: 0 0 12px rgba(232, 198, 107, 0.55);
 }
 
-.ev-bar .cult-dot {
-  background: #8affc4;
-  box-shadow: 0 0 10px rgba(138, 255, 196, 0.9);
+.ev-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  color: rgba(184, 166, 255, 0.85);
+  font-style: italic;
 }
 
-.ev-bar .cult-name {
-  color: rgba(111, 233, 255, 0.95);
-  text-shadow: 0 0 12px rgba(111, 233, 255, 0.45);
+.ev-btn.secret-btn {
+  border-color: rgba(201, 164, 106, 0.35);
+  color: rgba(233, 238, 251, 0.6);
+}
+
+.ev-btn.secret-btn.ready {
+  border-color: rgba(201, 164, 106, 0.75);
+  background: linear-gradient(160deg, rgba(201, 164, 106, 0.18), rgba(8, 9, 22, 0.6));
+  color: #f2df9e;
+  box-shadow: 0 0 18px rgba(201, 164, 106, 0.22);
+}
+
+.ex-chip.jade {
+  color: #a8f0cd;
+  background: rgba(138, 255, 196, 0.08);
+  border-color: rgba(138, 255, 196, 0.35);
 }
 
 .fade-enter-active,

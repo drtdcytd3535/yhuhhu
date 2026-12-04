@@ -231,6 +231,42 @@ export function findEquip(id) {
   return EQUIPS.find((e) => e.id === id) || null
 }
 
+/* ==================== 域外虚空漫游 · 专属数据 ==================== */
+
+/** 虚空灵蕴上限（每 60 秒回复 5 点） */
+export const VOID_MAX = 10000
+
+/** 虚空数据默认值（不与星球灵蕴共用，独立成档） */
+export function genVoid() {
+  return {
+    lingyun: VOID_MAX,   // 虚空灵蕴
+    herb: 0,             // 虚空灵草｜炼丹材料
+    stone: 0,            // 星陨矿石｜铸器材料
+    yujianSui: 0,        // 玉简碎片
+    benyuanSui: 0,       // 本源碎片
+    tatianSui: 0,        // 踏天道痕碎片
+    daoxin: 0,           // 虚空道心（自成一档）
+    zhanli: 0,           // 虚空战力（自成一档）
+    killActions: 0,      // 杀伐次数（顺恨出手 / 一战）
+    daoActions: 0,       // 守心次数（论道 / 观幻）
+    lastVisit: 0         // 上次离开虚空面板的毫秒时间戳（离线灵蕴回复用）
+  }
+}
+
+/** 把任意一份虚空数据补齐默认字段 */
+export function fillVoid(v) {
+  const d = genVoid()
+  if (!v || typeof v !== 'object') return d
+  const out = { ...d }
+  for (const k of Object.keys(d)) {
+    const val = v[k]
+    if (k === 'lastVisit') out[k] = Number(val) || 0
+    else if (k === 'lingyun') out[k] = Math.min(VOID_MAX, Math.max(0, Math.floor(Number(val) || 0)))
+    else out[k] = Math.max(0, Math.floor(Number(val) || 0))
+  }
+  return out
+}
+
 /** 洞府全局状态 */
 export const cave = reactive({
   username: '道友',
@@ -243,6 +279,7 @@ export const cave = reactive({
   signDate: '',  // 最近签到日期 yyyy-mm-dd
   trainDate: '', // 最近修炼日期 yyyy-mm-dd
   trainExp: 0,   // 当日修炼（小游戏）已得修为
+  void: genVoid(), // 域外虚空漫游：灵蕴 / 材料 / 道心 / 战力
   savedAt: 0,    // 最后修改时间戳（毫秒），用于与数据库比对新旧
   synced: false, // 是否已与数据库同步过
   cloud: false   // true 本轮数据来自云端
@@ -481,6 +518,7 @@ function snapshot() {
     signDate: cave.signDate,
     trainDate: cave.trainDate,
     trainExp: cave.trainExp,
+    void: { ...cave.void },
     savedAt: cave.savedAt
   }
 }
@@ -503,6 +541,8 @@ function applyState(s) {
   cave.signDate = typeof s.signDate === 'string' ? s.signDate : ''
   cave.trainDate = typeof s.trainDate === 'string' ? s.trainDate : ''
   cave.trainExp = Number(s.trainExp) || 0
+  // 域外虚空漫游：与默认结构合并，旧档缺失字段从零再积
+  cave.void = fillVoid(s.void)
   cave.savedAt = Number(s.savedAt) || 0
 }
 
@@ -514,7 +554,8 @@ function hasLocalData() {
     cave.favs.length > 0 ||
     cave.history.length > 0 ||
     cave.equips.length > 0 ||
-    !!cave.signDate
+    !!cave.signDate ||
+    Object.keys(cave.void).some((k) => k !== 'lastVisit' && cave.void[k] !== genVoid()[k])
   )
 }
 
@@ -741,6 +782,7 @@ export function clearCave() {
   cave.signDate = ''
   cave.trainDate = ''
   cave.trainExp = 0
+  cave.void = genVoid()
   cave.savedAt = 0
   cave.synced = false
   cave.cloud = false
@@ -762,6 +804,7 @@ export async function resetCave() {
   cave.signDate = ''
   cave.trainDate = ''
   cave.trainExp = 0
+  cave.void = genVoid()
   cave.savedAt = 0
   try {
     localStorage.removeItem(storageKey(name))
@@ -1012,4 +1055,23 @@ export function unequipItem() {
   cave.equipped = ''
   persist()
   return { ok: true, msg: '已卸下法宝' }
+}
+
+/* ==================== 域外虚空漫游 · 入账与持久化 ==================== */
+
+/** 虚空玩法改动后的统一落库入口（本地缓存即刻生效，防抖推数据库） */
+export function persistCave() {
+  persist()
+}
+
+/**
+ * 虚空漫游修为入账：直接计入洞府累计修为（与主页修为同一本账），
+ * 不受每日修炼上限约束；负数（遁走损耗）向下保底为 0
+ * @returns {number} 实际增减后的累计修为
+ */
+export function addVoidExp(amount) {
+  const n = Math.floor(Number(amount) || 0)
+  cave.exp = Math.max(0, cave.exp + n)
+  persist()
+  return cave.exp
 }

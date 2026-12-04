@@ -316,6 +316,13 @@
       @toast="toast"
     />
 
+    <VoidPanel
+      v-else-if="view === 'void'"
+      :username="username"
+      @back="backHome"
+      @toast="toast"
+    />
+
     <CavePanel
       v-else
       :username="username"
@@ -463,6 +470,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import CavePanel from './CavePanel.vue'
 import CultivatePanel from './CultivatePanel.vue'
 import MarketPanel from './MarketPanel.vue'
+import VoidPanel from './VoidPanel.vue'
 import BgParticles from './BgParticles.vue'
 import ArtBackground from './ArtBackground.vue'
 import { cave, realm, initCave, clearCave, isFav, addFav, addGiftFav, removeFav, pushHistory, setStones, setExp, STAT_DEFS, contentStats, loadOwnedContent } from '../composables/useCave.js'
@@ -502,6 +510,14 @@ function enterTrain() {
   window.scrollTo({ top: 0 })
 }
 
+/** 探险：域外虚空漫游，星海漂泊寻机缘 */
+function enterVoid() {
+  view.value = 'void'
+  activeMenu.value = 'void'
+  userOpen.value = false
+  window.scrollTo({ top: 0 })
+}
+
 /** 天宝坊市：原功法阁 + 丹阁 + 商店三处并为一市，三阁功能各自保留 */
 function enterMarket() {
   view.value = 'market'
@@ -530,6 +546,7 @@ const menus = [
   { key: 'friend', label: '道友录', type: '道友' },
   { key: 'dao', label: '论道台', type: '论道' },
   { key: 'train', label: '修炼' },
+  { key: 'void', label: '探险' },
   { key: 'mine', label: '我的洞府' },
   { key: 'benzun', label: '本尊' }
 ]
@@ -552,6 +569,12 @@ function goMenu(m) {
   if (m.key === 'train') {
     enterTrain()
     toast('已入「修炼」 · 三课可修')
+    return
+  }
+  // 探险：切到域外虚空漫游
+  if (m.key === 'void') {
+    enterVoid()
+    toast('已入「探险」 · 域外虚空漫游')
     return
   }
   // 本尊：切到本尊古神苦修

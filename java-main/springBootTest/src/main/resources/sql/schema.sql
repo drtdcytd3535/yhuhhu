@@ -427,6 +427,7 @@ CREATE TABLE IF NOT EXISTS t_cave (
   sign_date    VARCHAR(10)           DEFAULT ''     COMMENT '最近签到日期 yyyy-mm-dd',
   train_date   VARCHAR(10)           DEFAULT ''     COMMENT '最近修炼日期 yyyy-mm-dd',
   train_exp    INT          NOT NULL DEFAULT 0      COMMENT '当日修炼已得修为',
+  void_json    LONGTEXT              DEFAULT NULL   COMMENT '域外虚空漫游数据（JSON，前端解释）',
   client_time  BIGINT       NOT NULL DEFAULT 0      COMMENT '客户端最后修改时间戳（毫秒）',
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '开辟时间',
   updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',

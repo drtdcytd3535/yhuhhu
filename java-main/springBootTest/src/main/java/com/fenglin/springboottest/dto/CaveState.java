@@ -20,6 +20,7 @@ public record CaveState(
         String signDate,
         String trainDate,
         Integer trainExp,
+        Map<String, Object> voidData,
         Long savedAt
 ) {
 }

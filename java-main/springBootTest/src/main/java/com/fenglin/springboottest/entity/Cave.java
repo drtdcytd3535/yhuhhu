@@ -48,6 +48,9 @@ public class Cave {
     /** 当日修炼已得修为 */
     private Integer trainExp;
 
+    /** 域外虚空漫游数据（JSON 对象字符串：虚空灵蕴 / 材料 / 道心 / 战力 等，前端解释） */
+    private String voidJson;
+
     /** 客户端最后修改时间戳（毫秒），用于多端冲突合并 */
     private Long clientTime;
 
@@ -141,6 +144,14 @@ public class Cave {
 
     public void setTrainExp(Integer trainExp) {
         this.trainExp = trainExp;
+    }
+
+    public String getVoidJson() {
+        return voidJson;
+    }
+
+    public void setVoidJson(String voidJson) {
+        this.voidJson = voidJson;
     }
 
     public Long getClientTime() {
