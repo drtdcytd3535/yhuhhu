@@ -243,8 +243,9 @@ export function genVoid() {
     herb: 0,             // 虚空灵草｜炼丹材料
     stone: 0,            // 星陨矿石｜铸器材料
     yujianSui: 0,        // 玉简碎片
-    benyuanSui: 0,       // 本源碎片
-    tatianSui: 0,        // 踏天道痕碎片
+    benyuanSui: 0,       // 本源碎片（本源碎料｜高阶丹用）
+    tatianSui: 0,        // 踏天道痕碎片（踏天道痕｜仅九品丹用）
+    danExp: 0,           // 丹道熟练度｜解锁丹方（成功炼制才增长）
     daoxin: 0,           // 虚空道心（自成一档）
     zhanli: 0,           // 虚空战力（自成一档）
     killActions: 0,      // 杀伐次数（顺恨出手 / 一战）

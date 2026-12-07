@@ -90,12 +90,12 @@
 
         <!-- 工坊 -->
         <div class="vd-panel">
-          <div class="vp-head"><h3>虚空工坊</h3><span>材料回来即刻可用</span></div>
+          <div class="vp-head"><h3>虚空工坊</h3><span>丹道熟练度 {{ cave.void.danExp }}</span></div>
           <div class="work-grid">
-            <button class="work-btn" :disabled="cave.void.herb < PILL_COST" @click="craftPill">
+            <button class="work-btn" @click="openAlch">
               <span class="wb-name">丹炉炼丹</span>
-              <span class="wb-cost">消耗虚空灵草 ×{{ PILL_COST }}</span>
-              <span class="wb-gain">成则战力 +{{ PILL_POWER }}</span>
+              <span class="wb-cost">九品丹方 · 熟练度解锁</span>
+              <span class="wb-gain">成则修为战力双增</span>
             </button>
             <button class="work-btn" :disabled="cave.void.stone < FORGE_COST" @click="craftForge">
               <span class="wb-name">锻台铸器</span>
@@ -170,7 +170,46 @@
             </span>
           </p>
           <p v-if="res.hint" class="res-hint">{{ res.hint }}</p>
+          <p v-if="res.extra" class="res-extra">{{ res.extra }}</p>
           <button class="res-btn" @click="closeRes">领 悟</button>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 丹炉弹窗（九品炼丹） ================= -->
+    <transition name="fade">
+      <div v-if="alch.open" class="vd-mask" @click.self="closeAlch">
+        <div class="vd-modal alch-modal">
+          <div class="alch-head">
+            <p class="enc-tag">【丹炉 · 丹道九品】</p>
+            <p class="alch-exp">丹道熟练度 <b>{{ cave.void.danExp }}</b> · 成丹方涨 · 九品需 600</p>
+          </div>
+          <div class="alch-list">
+            <div
+              v-for="p in PILLS"
+              :key="p.grade"
+              class="alch-row"
+              :class="{ locked: !pillUnlocked(p), poor: pillUnlocked(p) && !pillAfford(p) }"
+            >
+              <div class="ar-line1">
+                <span class="ar-grade">{{ p.grade }}</span>
+                <span class="ar-name">{{ p.name }}</span>
+                <span class="ar-rate">成丹 {{ Math.round(p.rate * 100) }}%</span>
+              </div>
+              <div class="ar-line2">
+                <span>需熟练 {{ p.needExp }}</span>
+                <span>耗 {{ costText(p) }}</span>
+              </div>
+              <div class="ar-line3">
+                <span v-if="!pillUnlocked(p)" class="ar-lock">丹道未精 · 需熟练度 {{ p.needExp }}</span>
+                <button v-else class="ar-btn" :disabled="!pillAfford(p)" @click="refine(p)">
+                  {{ pillAfford(p) ? '起火炼丹' : '材料不足' }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="alch-tip">成丹有普通 / 小成 / 大成之分 · 越上品越难成 · 失败则材料尽损且熟练度不涨</p>
+          <button class="res-btn" @click="closeAlch">收 炉</button>
         </div>
       </div>
     </transition>
@@ -199,18 +238,102 @@ const emit = defineEmits(['back', 'toast'])
 const ROAM_COST = 30
 /** 灵蕴回复：每分钟 */
 const REGEN_PER_MIN = 5
-/** 丹炉：每次消耗虚空灵草 */
-const PILL_COST = 3
-/** 丹炉成功：战力所得 */
-const PILL_POWER = 15
 /** 锻台：每次消耗星陨矿石 */
 const FORGE_COST = 3
 /** 锻台成功：战力所得 */
 const FORGE_POWER = 20
-/** 工坊成功率 */
+/** 锻台成功率（丹炉已改用九品配方各自的成丹率） */
 const CRAFT_RATE = 0.7
 /** 踏天境（17）：传说级存在，极少概率刷出 */
 const TATIAN_IDX = 17
+
+/* ==================== 丹道九品配方表 ====================
+ * needExp 熟练度门槛 / rate 基础成丹率 / cost 材料 / expGain 熟练度奖励
+ * common / small / great 三档：修为(exp) + 战力(power) + 文案(text)
+ * burst 文案用于炸炉（材料全损、熟练度不涨）
+ * 成丹后再掷品相：普通 / 小成 / 大成，概率见 TIER_WEIGHT
+ * ========================================================= */
+const PILLS = [
+  {
+    grade: '一品', name: '聚灵丹', needExp: 0, rate: 0.85, expGain: 2,
+    cost: { herb: 2 },
+    common: { exp: 12, power: 5, text: '丹香清淡，药力缓缓滋养肉身。' },
+    small: { exp: 18, power: 8, text: '丹光温润，药力醇厚几分。' },
+    great: { exp: 25, power: 12, text: '丹雾袅袅，一丝丹韵入体。' },
+    burst: '丹火失控，灵草化为飞灰。'
+  },
+  {
+    grade: '二品', name: '凝元丹', needExp: 20, rate: 0.78, expGain: 3,
+    cost: { herb: 3 },
+    common: { exp: 22, power: 9, text: '元力流转，滋养经脉。' },
+    small: { exp: 32, power: 13, text: '丹带微光，药力绵长。' },
+    great: { exp: 45, power: 18, text: '丹香扩散，四周灵气微微汇聚。' },
+    burst: '火候失衡，丹材消散。'
+  },
+  {
+    grade: '三品', name: '固元丹', needExp: 50, rate: 0.70, expGain: 5,
+    cost: { herb: 4 },
+    common: { exp: 35, power: 14, text: '丹光内敛，元气渐固，根基为之扎实。' },
+    small: { exp: 50, power: 20, text: '丹纹隐现，元力灌体，周身筋骨齐鸣。' },
+    great: { exp: 70, power: 28, text: '丹成乳白，一元之力在经脉中流转不休。' },
+    burst: '炉温骤升，丹材尽数焦枯。'
+  },
+  {
+    grade: '四品', name: '紫纹丹', needExp: 90, rate: 0.62, expGain: 7,
+    cost: { herb: 5 },
+    common: { exp: 50, power: 22, text: '丹身泛紫，药力沉厚，肉身强度骤增。' },
+    small: { exp: 75, power: 32, text: '紫纹流转，丹韵入骨，气力大幅攀升。' },
+    great: { exp: 100, power: 44, text: '紫纹大盛，丹光冲霄，一股磅礴药力席卷周身。' },
+    burst: '丹火反噬，紫纹崩碎，宝材成灰。'
+  },
+  {
+    grade: '五品', name: '青冥丹', needExp: 150, rate: 0.53, expGain: 10,
+    cost: { herb: 6 },
+    common: { exp: 70, power: 30, text: '丹色青冥，寒气入体，淬炼出一身筋骨。' },
+    small: { exp: 100, power: 42, text: '丹泛幽光，青冥之气游走四肢百骸。' },
+    great: { exp: 140, power: 58, text: '丹成引动一缕青冥真意，肉身几近脱胎。' },
+    burst: '真火失控，青冥丹材瞬息气化。'
+  },
+  {
+    grade: '六品', name: '玄灵丹', needExp: 230, rate: 0.44, expGain: 15,
+    cost: { herb: 7, benyuanSui: 1 },
+    common: { exp: 95, power: 42, text: '本源入丹，玄灵之气缓缓浸润神魂。' },
+    small: { exp: 135, power: 58, text: '丹含本源，玄光流转，修为战力齐涨。' },
+    great: { exp: 190, power: 80, text: '玄灵大成，本源之力轰然入体，境界隐隐松动。' },
+    burst: '本源暴走，丹炉剧震，灵材尽毁。'
+  },
+  {
+    grade: '七品', name: '化涅丹', needExp: 330, rate: 0.35, expGain: 22,
+    cost: { herb: 8, benyuanSui: 2 },
+    common: { exp: 130, power: 60, text: '丹蕴涅意，化去旧滞，气血为之一新。' },
+    small: { exp: 180, power: 85, text: '涅力流转，洗髓伐骨，战力大幅跃升。' },
+    great: { exp: 250, power: 115, text: '丹成涅相，一股造化之力重塑肉身。' },
+    burst: '涅槃之火失控，本源碎料连同灵草尽数湮灭。'
+  },
+  {
+    grade: '八品', name: '归虚丹', needExp: 450, rate: 0.25, expGain: 30,
+    cost: { herb: 10, benyuanSui: 3 },
+    common: { exp: 180, power: 90, text: '丹意归虚，虚实相生，修为陡增。' },
+    small: { exp: 260, power: 125, text: '丹霞内敛，虚气萦绕，一身战力几近翻倍。' },
+    great: { exp: 360, power: 170, text: '归虚大成，丹出虚空共鸣，实力飞跃。' },
+    burst: '虚火焚炉，本源与灵材归于虚无。'
+  },
+  {
+    grade: '九品', name: '踏天圣丹', needExp: 600, rate: 0.12, expGain: 50,
+    cost: { herb: 12, benyuanSui: 4, tatianSui: 1 },
+    common: { exp: 300, power: 150, text: '丹蕴大道，识海轰鸣。' },
+    small: { exp: 420, power: 210, text: '丹霞升腾，道韵萦绕身躯。' },
+    great: { exp: 600, power: 300, text: '丹成天地变色，虚空生香，乃是难得的九品大成丹。' },
+    burst: '道力狂暴，丹炉震颤，宝材尽散。'
+  }
+]
+
+/** 成丹后品相判定权重：普通 65% / 小成 25% / 大成 10% */
+const TIER_WEIGHT = [
+  { key: 'common', min: 0, max: 0.65 },
+  { key: 'small', min: 0.65, max: 0.90 },
+  { key: 'great', min: 0.90, max: 1 }
+]
 
 /* ==================== 境界序号 ==================== */
 /** 自身境界序号（1～17，沿用主页境界）：按修为取当前境，踏天圆满取末境 */
@@ -520,7 +643,34 @@ function applyFx(fx, mult = 1) {
 
 /* ==================== 域外前行 ==================== */
 const enc = reactive({ open: false, encounter: null, kindName: '', metName: '', metType: '', enemy: 0, text: '', options: [] })
-const res = reactive({ open: false, tag: '', text: '', parts: [], hint: '' })
+const res = reactive({ open: false, tag: '', text: '', parts: [], hint: '', extra: '' })
+/** 丹炉弹窗 */
+const alch = reactive({ open: false })
+
+function openAlch() { alch.open = true }
+function closeAlch() { alch.open = false }
+
+/** 丹方是否已解锁（丹道熟练度达标） */
+function pillUnlocked(p) { return cave.void.danExp >= p.needExp }
+/** 材料是否充足 */
+function pillAfford(p) {
+  return cave.void.herb >= (p.cost.herb || 0)
+    && cave.void.benyuanSui >= (p.cost.benyuanSui || 0)
+    && cave.void.tatianSui >= (p.cost.tatianSui || 0)
+}
+/** 材料消耗文案 */
+function costText(p) {
+  const parts = []
+  if (p.cost.herb) parts.push(`灵草×${p.cost.herb}`)
+  if (p.cost.benyuanSui) parts.push(`本源碎料×${p.cost.benyuanSui}`)
+  if (p.cost.tatianSui) parts.push(`踏天道痕×${p.cost.tatianSui}`)
+  return parts.join(' · ')
+}
+/** 成丹后掷品相 */
+function rollTier() {
+  const r = Math.random()
+  return (TIER_WEIGHT.find((t) => r >= t.min && r < t.max) || TIER_WEIGHT[0]).key
+}
 
 function closeEnc() {
   enc.open = false
@@ -533,6 +683,7 @@ function closeRes() {
   res.text = ''
   res.parts = []
   res.hint = ''
+  res.extra = ''
 }
 
 /** 掷敌方境界：以自身境界为中心漂移；踏天境（17）极少概率刷出 */
@@ -631,29 +782,76 @@ function chooseOption(i) {
   closeEnc()
 }
 
-function openResult({ tag, text, parts = [], hint = '', bad = false }) {
+function openResult({ tag, text, parts = [], hint = '', extra = '', bad = false }) {
   res.open = true
   res.tag = tag
   res.text = text
   res.parts = parts.map((p) => ({ ...p, bad: p.bad || bad }))
   res.hint = hint
+  res.extra = extra
 }
 
-/* ==================== 工坊 ==================== */
-function craftPill() {
-  if (cave.void.herb < PILL_COST) {
-    toast('虚空灵草不足 · 三株方可开炉')
+/* ==================== 工坊 · 丹炉 ==================== */
+/** 炼制一炉：先扣材料 → 判定成丹率 → 成丹再掷品相 → 结算修为/战力/熟练度 */
+function refine(p) {
+  if (!pillUnlocked(p)) {
+    toast(`丹道未精 · 需熟练度 ${p.needExp}`)
     return
   }
-  cave.void.herb -= PILL_COST
-  if (Math.random() < CRAFT_RATE) {
-    cave.void.zhanli += PILL_POWER
-    persistCave()
-    openResult({ tag: '丹炉 · 丹成', text: `药力缓缓化开，肉身随之变强，战力 +${PILL_POWER}。` })
-  } else {
-    persistCave()
-    openResult({ tag: '丹炉 · 炸炉', text: '火候失衡，丹药化为飞灰，材料尽数损毁。', bad: true })
+  if (!pillAfford(p)) {
+    toast('炼丹材料不足')
+    return
   }
+
+  // 1) 扣材料
+  cave.void.herb -= (p.cost.herb || 0)
+  cave.void.benyuanSui -= (p.cost.benyuanSui || 0)
+  cave.void.tatianSui -= (p.cost.tatianSui || 0)
+
+  // 2) 成丹率判定
+  if (Math.random() >= p.rate) {
+    persistCave()
+    openResult({
+      tag: `丹炉 · ${p.name} · 炸炉`,
+      text: p.burst,
+      hint: '材料尽数损毁 · 丹道熟练度不涨',
+      bad: true
+    })
+    return
+  }
+
+  // 3) 品相判定
+  const tier = rollTier()
+  const gain = p[tier]
+  const tierName = { common: '普通', small: '小成', great: '大成' }[tier]
+
+  // 4) 结算：修为走主页本账，战力走虚空自成一档，熟练度增长
+  addVoidExp(gain.exp)
+  cave.void.zhanli += gain.power
+  cave.void.danExp += p.expGain
+  persistCave()
+
+  // 5) 配套弹窗提示
+  const extra = tier === 'great'
+    ? '【丹成异象】大成丹现世，虚空灵气为之汇聚。'
+    : tier === 'small'
+      ? '【丹香弥漫】丹成小成，药力远胜寻常。'
+      : ''
+  const hint = tier === 'common'
+    ? '【丹道精进】炼制丹药有所感悟，丹道熟练度上涨。'
+    : '【丹道精进】炼制丹药有所感悟，丹道熟练度上涨。'
+
+  openResult({
+    tag: `丹炉 · ${p.grade}${p.name} · ${tierName}`,
+    text: gain.text,
+    parts: [
+      { text: `修为 +${gain.exp}` },
+      { text: `战力 +${gain.power}` },
+      { text: `丹道熟练度 +${p.expGain}` }
+    ],
+    hint,
+    extra
+  })
 }
 
 function craftForge() {
@@ -1200,6 +1398,142 @@ function craftForge() {
   color: #1a1023;
   background: linear-gradient(100deg, var(--gold, #e8c66b), #ffe9a8 60%, var(--cyan, #6fe9ff));
   border-color: transparent;
+}
+
+/* ---------- 丹炉弹窗 ---------- */
+.alch-modal {
+  width: min(560px, calc(100vw - 40px));
+  max-height: min(86vh, 880px);
+  overflow-y: auto;
+}
+
+.alch-head .alch-exp {
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: rgba(233, 238, 251, 0.6);
+}
+
+.alch-head .alch-exp b {
+  font-size: 15px;
+  color: #8affc4;
+}
+
+.alch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  text-align: left;
+}
+
+.alch-row {
+  padding: 10px 13px;
+  border-radius: 11px;
+  background: rgba(8, 9, 22, 0.5);
+  border: 1px solid rgba(232, 198, 107, 0.28);
+  transition: 0.2s;
+}
+
+.alch-row.locked {
+  opacity: 0.5;
+  border-color: rgba(111, 233, 255, 0.14);
+}
+
+.alch-row.poor {
+  border-color: rgba(255, 106, 138, 0.3);
+}
+
+.ar-line1 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.ar-grade {
+  font-family: var(--font-display, inherit);
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: var(--gold, #e8c66b);
+}
+
+.ar-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: rgba(233, 238, 251, 0.92);
+}
+
+.ar-rate {
+  margin-left: auto;
+  font-size: 11px;
+  color: rgba(138, 255, 196, 0.85);
+}
+
+.ar-line2 {
+  display: flex;
+  gap: 16px;
+  margin-top: 5px;
+  font-size: 11px;
+  color: rgba(233, 238, 251, 0.5);
+}
+
+.ar-line3 {
+  margin-top: 9px;
+}
+
+.ar-lock {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: rgba(111, 233, 255, 0.75);
+}
+
+.ar-btn {
+  width: 100%;
+  padding: 8px 0;
+  border-radius: 9px;
+  border: 1px solid rgba(232, 198, 107, 0.5);
+  background: linear-gradient(100deg, rgba(232, 198, 107, 0.16), rgba(58, 42, 107, 0.35));
+  color: var(--gold, #e8c66b);
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 3px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.ar-btn:hover:not(:disabled) {
+  color: #1a1023;
+  background: linear-gradient(100deg, var(--gold, #e8c66b), #ffe9a8 55%, var(--cyan, #6fe9ff));
+  border-color: transparent;
+}
+
+.ar-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.alch-tip {
+  margin-top: 14px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.8;
+  color: rgba(255, 106, 138, 0.6);
+  text-align: center;
+}
+
+/* ---------- 丹成异象提示 ---------- */
+.res-extra {
+  margin-top: 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  line-height: 1.8;
+  background: linear-gradient(100deg, rgba(232, 198, 107, 0.16), rgba(184, 166, 255, 0.14));
+  border: 1px solid rgba(232, 198, 107, 0.45);
+  color: var(--gold, #e8c66b);
+  text-shadow: 0 0 12px rgba(232, 198, 107, 0.35);
 }
 
 /* ---------- 气泡提示 ---------- */

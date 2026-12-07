@@ -1094,6 +1094,10 @@ onMounted(async () => {
       view.value = 'train'
       activeMenu.value = 'train'
     }
+    if (preview === 'void') {
+      view.value = 'void'
+      activeMenu.value = 'void'
+    }
   }
   await Promise.all([loadHome(), loadHots()])
   toast(`✦ ${props.username} 道友，仙门已开 ✦`)
