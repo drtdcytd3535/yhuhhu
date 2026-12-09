@@ -32,8 +32,25 @@
       </button>
     </div>
 
+    <!-- 出售丹药 / 出售武器 / 材料铺：自家产出变现与灵石采购 -->
+    <SellPanel
+      v-if="tab === 'sellPill'"
+      mode="pill"
+      @toast="forwardToast"
+    />
+    <SellPanel
+      v-else-if="tab === 'sellWeapon'"
+      mode="weapon"
+      @toast="forwardToast"
+    />
+    <SellPanel
+      v-else-if="tab === 'store'"
+      mode="store"
+      @toast="forwardToast"
+    />
+
     <!-- 功法阁 / 丹阁：以灵石购入功法与丹药（点开详情后照旧购买） -->
-    <template v-if="tab !== 'wanbao'">
+    <template v-else-if="tab !== 'wanbao'">
       <div v-if="loading" class="market-empty">坊市清点货品中…</div>
 
       <div v-else-if="items.length" class="market-grid">
@@ -81,6 +98,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import ShopPanel from './ShopPanel.vue'
+import SellPanel from './SellPanel.vue'
 import { cave, STAT_DEFS, contentStats } from '../composables/useCave.js'
 
 const props = defineProps({
@@ -90,11 +108,14 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'open', 'toast'])
 
-/** 坊市三阁：功法阁与丹阁按顶级分类取货，万宝阁沿用原商店 */
+/** 坊市阁位：功法阁 / 丹阁按顶级分类取货，万宝阁原商店，出售丹药/武器/材料铺为自用产出变现 */
 const MARKET_TABS = [
   { key: 'method', label: '功法阁', desc: '以灵石购入功法', category: '功法' },
   { key: 'pill', label: '丹阁', desc: '以灵石购入丹药', category: '丹药' },
-  { key: 'wanbao', label: '万宝阁', desc: '法宝 · 修炼加成', category: '' }
+  { key: 'wanbao', label: '万宝阁', desc: '法宝 · 修炼加成', category: '' },
+  { key: 'sellPill', label: '出售丹药', desc: '自家丹药变现', category: '' },
+  { key: 'sellWeapon', label: '出售武器', desc: '自家铸器变现', category: '' },
+  { key: 'store', label: '材料铺', desc: '灵石购材料 · 静修', category: '' }
 ]
 
 const tab = ref('method')
@@ -133,10 +154,14 @@ function goPage(p) {
   loadGoods()
 }
 
-/** 按当前页签对应的顶级分类拉取货品列表 */
+/** 按当前页签对应的顶级分类拉取货品列表（仅功法阁 / 丹阁需要取货） */
 async function loadGoods() {
   const t = MARKET_TABS.find((x) => x.key === tab.value)
-  if (!t || !t.category) return
+  if (!t || !t.category) {
+    items.value = []
+    pages.value = 1
+    return
+  }
   const top = (props.categories || []).find((c) => c.name === t.category)
   if (!top) {
     items.value = []
@@ -225,24 +250,26 @@ watch(
 /* ---------- 三阁页签 ---------- */
 .market-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 22px;
 }
 
 .market-tab {
-  flex: 1;
+  flex: 1 1 150px;
+  min-width: 150px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 14px 10px;
+  padding: 12px 8px;
   border: 1px solid var(--mist);
   border-radius: 14px;
   background: linear-gradient(160deg, rgba(24, 20, 56, 0.72), rgba(9, 10, 26, 0.85));
   color: #cfd8f2;
   font-family: inherit;
-  font-size: 17px;
-  letter-spacing: 3px;
+  font-size: 16px;
+  letter-spacing: 2px;
   cursor: pointer;
   transition: border-color 0.22s, color 0.22s, box-shadow 0.22s;
 }

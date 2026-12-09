@@ -236,6 +236,105 @@ export function findEquip(id) {
 /** 虚空灵蕴上限（每 60 秒回复 5 点） */
 export const VOID_MAX = 10000
 
+/**
+ * 灵魂境界：决定最高可炼丹品（凡境 1~7 / 灵境 8 赋灵 / 天境 9 / 帝境 帝品）
+ * - maxPower：该境灵魂力上限
+ * - needExp：灵魂经验满此值方可尝试突破（凡境为 0，起点）
+ * - break：突破到下一境的门槛（材料 + 瓶颈试炼），帝境为 null
+ */
+export const SOUL_REALMS = [
+  { name: '凡境', maxGrade: 7, maxPower: 60, needExp: 0, note: '一品～七品', break: {
+    any: [{ k: 'matYuling', n: 2 }, { k: 'matDanling', n: 1 }],
+    anyLabel: '玉灵粉尘×2 或 丹灵浆×1',
+    mats: [{ k: 'matFamen', n: 1 }],
+    trial: '识海试炼', rate: 0.8, unlock: '八品丹 · 可赋灵'
+  } },
+  { name: '灵境', maxGrade: 8, maxPower: 120, needExp: 80, note: '八品 · 可赋灵', break: {
+    any: [], anyLabel: '',
+    mats: [{ k: 'matBenyuan', n: 3 }, { k: 'matDixin', n: 2 }],
+    trial: '灵魂实体化试炼', rate: 0.6, unlock: '九品丹'
+  } },
+  { name: '天境', maxGrade: 9, maxPower: 200, needExp: 240, note: '九品', break: {
+    any: [], anyLabel: '',
+    mats: [{ k: 'matTianmu', n: 1 }, { k: 'matPutixin', n: 1 }],
+    trial: '天墓问魂', rate: 0.45, unlock: '帝品丹'
+  } },
+  { name: '帝境', maxGrade: 10, maxPower: 320, needExp: 600, note: '帝品', break: null }
+]
+
+/** 养魂材料 / 突破材料目录（存于 cave.void，随存档落库） */
+export const SOUL_MATS = [
+  { key: 'matYuling', name: '玉灵粉尘', ico: '✧', use: '炼化涨经验 · 突破灵境' },
+  { key: 'matDanling', name: '丹灵浆', ico: '◈', use: '突破灵境' },
+  { key: 'matFamen', name: '灵魂修炼法门', ico: '▤', use: '突破灵境所需' },
+  { key: 'matHunying', name: '魂婴果', ico: '❀', use: '炼化 · 大量灵魂经验' },
+  { key: 'matYanghun', name: '养魂涎', ico: '◍', use: '炼化 · 灵魂经验' },
+  { key: 'matPutixin', name: '菩提心', ico: '✺', use: '炼化 · 突破帝境' },
+  { key: 'matDixin', name: '地心魂髓', ico: '◆', use: '炼化 · 突破天境' },
+  { key: 'matBenyuan', name: '纯净灵魂本源', ico: '◉', use: '炼化 · 突破天境' },
+  { key: 'matTianmu', name: '天墓之魂', ico: '☯', use: '稀有大机缘 · 突破帝境' }
+]
+
+/** 凝神养魂：每次消耗少量虚空灵蕴，缓慢回魂力（不会涨经验、不会跳境界） */
+export const MEDITATE_COST = 10
+/** 神魂受损持续时间（毫秒）：期间灵魂力获取减半 */
+export const SOUL_HURT_MS = 10 * 60 * 1000
+
+/* ==================== 物品品质 · 售价 · 背包 ==================== */
+/**
+ * 物品品质：普通 / 良品 / 上品 / 极品（丹药与武器通用）
+ * - mul：售价系数（基础价 × mul）
+ */
+export const QUALITIES = [
+  { key: 'common', name: '普通', mul: 1, color: '#b6c0d8' },
+  { key: 'good', name: '良品', mul: 1.2, color: '#7fe0a6' },
+  { key: 'fine', name: '上品', mul: 1.5, color: '#6fb8ff' },
+  { key: 'best', name: '极品', mul: 2, color: '#ffcf6b' }
+]
+export function qualityInfo(key) {
+  return QUALITIES.find((q) => q.key === key) || QUALITIES[0]
+}
+
+/** 丹药基础售价（灵石）：索引 = 品级-1，帝品单列 */
+export const PILL_BASE_PRICE = [10, 30, 80, 200, 500, 1200, 3000, 8000, 20000, 50000]
+export const PILL_GRADES = ['一品', '二品', '三品', '四品', '五品', '六品', '七品', '八品', '九品', '帝品']
+
+/** 武器档位基础售价（灵石）：普通 / 法器 / 灵器 / 法宝 */
+export const WEAPON_TIERS = [
+  { key: 'normal', name: '普通', base: 50, power: 5 },
+  { key: 'fali', name: '法器', base: 300, power: 20 },
+  { key: 'lingqi', name: '灵器', base: 1500, power: 60 },
+  { key: 'fabao', name: '法宝', base: 6000, power: 180 }
+]
+export function weaponTierInfo(key) {
+  return WEAPON_TIERS.find((w) => w.key === key) || WEAPON_TIERS[0]
+}
+
+/** 稀有判定：售价 ≥ 此值出售时需二次确认（默认 800 灵石） */
+export const RARE_SELL_THRESHOLD = 800
+
+/** 灵石可购材料：灵草 / 星陨矿石 / 养魂灵材（键名对应 cave.void / soulMats） */
+export const STORE_MATERIALS = [
+  { key: 'herb', name: '虚空灵草', ico: '❧', price: 5, where: 'void', note: '炼丹材料' },
+  { key: 'stone', name: '星陨矿石', ico: '◆', price: 8, where: 'void', note: '铸器材料' },
+  { key: 'benyuanSui', name: '本源碎料', ico: '◈', price: 40, where: 'void', note: '高阶丹材' },
+  { key: 'tatianSui', name: '踏天道痕', ico: '✦', price: 150, where: 'void', note: '九品/帝品丹材' },
+  { key: 'matYuling', name: '玉灵粉尘', ico: '✧', price: 30, where: 'soul', note: '养魂 · 突破灵境' },
+  { key: 'matDanling', name: '丹灵浆', ico: '◈', price: 45, where: 'soul', note: '突破灵境' },
+  { key: 'matFamen', name: '灵魂修炼法门', ico: '▤', price: 60, where: 'soul', note: '突破灵境所需' },
+  { key: 'matHunying', name: '魂婴果', ico: '❀', price: 50, where: 'soul', note: '大量灵魂经验' },
+  { key: 'matYanghun', name: '养魂涎', ico: '◍', price: 25, where: 'soul', note: '灵魂经验' },
+  { key: 'matDixin', name: '地心魂髓', ico: '◆', price: 90, where: 'soul', note: '突破天境' },
+  { key: 'matBenyuan', name: '纯净灵魂本源', ico: '◉', price: 80, where: 'soul', note: '突破天境' },
+  { key: 'matPutixin', name: '菩提心', ico: '✺', price: 180, where: 'soul', note: '突破帝境' },
+  { key: 'matTianmu', name: '天墓之魂', ico: '☯', price: 600, where: 'soul', note: '稀有大机缘' }
+]
+
+/** 单件售价：基础价 × 品质系数，向下取整 */
+export function sellPrice(base, qualityKey) {
+  return Math.floor(base * qualityInfo(qualityKey).mul)
+}
+
 /** 虚空数据默认值（不与星球灵蕴共用，独立成档） */
 export function genVoid() {
   return {
@@ -246,6 +345,15 @@ export function genVoid() {
     benyuanSui: 0,       // 本源碎片（本源碎料｜高阶丹用）
     tatianSui: 0,        // 踏天道痕碎片（踏天道痕｜仅九品丹用）
     danExp: 0,           // 丹道熟练度｜解锁丹方（成功炼制才增长）
+    forgeExp: 0,         // 铸器熟练度｜成功铸器增长，决定武器售价
+    bagPills: [],        // 背包丹药 [{ id, name, grade, gradeIdx, quality, count }]
+    bagWeapons: [],      // 背包武器 [{ id, name, tier, quality, power, count, equipped }]
+    equippedWeaponId: '',// 当前装备的背包武器 id（出售前须卸下）
+    soulRealm: 0,        // 灵魂境界索引 0凡境 1灵境 2天境 3帝境（须先于 soulPower 解析）
+    soulPower: 0,        // 灵魂力｜日常消耗与积累，开鼎控火之本
+    soulExp: 0,          // 灵魂经验｜涨进度条，满 + 材料 + 试炼方可突破
+    soulHurtUntil: 0,    // 神魂受损截止时间戳；未过时灵魂力获取减半
+    soulMats: {},        // 养魂 / 突破材料（见 SOUL_MATS）
     daoxin: 0,           // 虚空道心（自成一档）
     zhanli: 0,           // 虚空战力（自成一档）
     killActions: 0,      // 杀伐次数（顺恨出手 / 一战）
@@ -254,18 +362,197 @@ export function genVoid() {
   }
 }
 
-/** 把任意一份虚空数据补齐默认字段 */
+/** 把任意一份虚空数据补齐默认字段（旧档缺灵魂力字段时从零再积） */
 export function fillVoid(v) {
   const d = genVoid()
   if (!v || typeof v !== 'object') return d
   const out = { ...d }
   for (const k of Object.keys(d)) {
     const val = v[k]
-    if (k === 'lastVisit') out[k] = Number(val) || 0
+    if (k === 'lastVisit' || k === 'soulHurtUntil') out[k] = Number(val) || 0
     else if (k === 'lingyun') out[k] = Math.min(VOID_MAX, Math.max(0, Math.floor(Number(val) || 0)))
-    else out[k] = Math.max(0, Math.floor(Number(val) || 0))
+    else if (k === 'bagPills') {
+      const arr = Array.isArray(val) ? val : []
+      out[k] = arr.filter((x) => x && typeof x === 'object' && x.name).map((x) => ({
+        id: String(x.id || `${x.name}_${x.grade || ''}_${x.quality || ''}`),
+        name: String(x.name),
+        grade: String(x.grade || ''),
+        gradeIdx: Math.min(9, Math.max(0, Math.floor(Number(x.gradeIdx) || 0))),
+        quality: QUALITIES.some((q) => q.key === x.quality) ? x.quality : 'common',
+        count: Math.max(0, Math.floor(Number(x.count) || 0))
+      })).filter((x) => x.count > 0)
+    } else if (k === 'bagWeapons') {
+      const arr = Array.isArray(val) ? val : []
+      out[k] = arr.filter((x) => x && typeof x === 'object' && x.name).map((x) => ({
+        id: String(x.id || `${x.name}_${x.tier || ''}_${x.quality || ''}`),
+        name: String(x.name),
+        tier: WEAPON_TIERS.some((w) => w.key === x.tier) ? x.tier : 'normal',
+        quality: QUALITIES.some((q) => q.key === x.quality) ? x.quality : 'common',
+        power: Math.max(0, Math.floor(Number(x.power) || 0)),
+        count: Math.max(0, Math.floor(Number(x.count) || 0)),
+        equipped: !!x.equipped
+      })).filter((x) => x.count > 0)
+    } else if (k === 'equippedWeaponId') {
+      out[k] = typeof val === 'string' ? val : ''
+    } else if (k === 'soulRealm') {
+      out[k] = Math.min(SOUL_REALMS.length - 1, Math.max(0, Math.floor(Number(val) || 0)))
+    } else if (k === 'soulPower') {
+      out[k] = Math.min(SOUL_REALMS[out.soulRealm].maxPower, Math.max(0, Math.floor(Number(val) || 0)))
+    } else if (k === 'soulExp') {
+      // 旧档曾用 soulInsight 存进度，迁移过来
+      const legacy = v.soulExp != null ? v.soulExp : v.soulInsight
+      out[k] = Math.max(0, Math.floor(Number(legacy) || 0))
+    } else if (k === 'soulMats') {
+      const m = val && typeof val === 'object' ? val : {}
+      const clean = {}
+      for (const def of SOUL_MATS) clean[def.key] = Math.max(0, Math.floor(Number(m[def.key]) || 0))
+      out[k] = clean
+    } else out[k] = Math.max(0, Math.floor(Number(val) || 0))
   }
   return out
+}
+
+/* ==================== 灵魂力 · 获取 / 经验 / 突破 ==================== */
+
+/** 当前灵魂境界配置 */
+export function soulRealmInfo() {
+  const i = Math.min(SOUL_REALMS.length - 1, Math.max(0, Math.floor(Number(cave.void.soulRealm) || 0)))
+  return { ...SOUL_REALMS[i], index: i }
+}
+
+/** 灵魂力上限（随境界提升） */
+export function soulPowerMax() {
+  return soulRealmInfo().maxPower
+}
+
+/** 是否处于神魂受损（灵魂力获取减半） */
+export function isSoulHurt() {
+  return Date.now() < Number(cave.void.soulHurtUntil || 0)
+}
+
+/** 神魂受损剩余秒数 */
+export function soulHurtLeft() {
+  return Math.max(0, Math.ceil((Number(cave.void.soulHurtUntil || 0) - Date.now()) / 1000))
+}
+
+/**
+ * 灵魂力入账（受限当前境界上限）；神魂受损期间所得减半
+ * @returns {number} 实际入账量
+ */
+function putSoulPower(amount) {
+  let p = Math.max(0, Math.floor(Number(amount) || 0))
+  if (p <= 0) return 0
+  if (isSoulHurt()) p = Math.floor(p / 2)
+  const got = Math.min(soulPowerMax() - cave.void.soulPower, p)
+  cave.void.soulPower += got
+  return got
+}
+
+/** 神魂受创：设定受损截止，灵魂力获取减半一段时间 */
+export function hurtSoul() {
+  cave.void.soulHurtUntil = Date.now() + SOUL_HURT_MS
+  persist()
+}
+
+/**
+ * 域外所得灵魂力 + 灵魂经验入账（经验不再自动破境）
+ * @returns {{power:number, exp:number}}
+ */
+export function gainSoul(power = 0, exp = 0) {
+  const e = Math.max(0, Math.floor(Number(exp) || 0))
+  const got = putSoulPower(power)
+  cave.void.soulExp += e
+  persist()
+  return { power: got, exp: e }
+}
+
+/** 加养魂 / 突破材料 */
+export function addSoulMat(key, amount = 1) {
+  if (!SOUL_MATS.some((m) => m.key === key)) return 0
+  const n = Math.max(0, Math.floor(Number(amount) || 0))
+  if (!n) return 0
+  if (!cave.void.soulMats || typeof cave.void.soulMats !== 'object') cave.void.soulMats = {}
+  cave.void.soulMats[key] = (cave.void.soulMats[key] || 0) + n
+  persist()
+  return n
+}
+
+/** 取某材料数量 */
+export function soulMatCount(key) {
+  return Math.max(0, Math.floor(Number(cave.void.soulMats?.[key]) || 0))
+}
+
+/** 凝神养魂：耗少量灵蕴，缓慢回魂力；不涨经验、不跳境界 */
+export function meditate() {
+  if (cave.void.lingyun < MEDITATE_COST) {
+    return { ok: false, msg: '虚空灵蕴不足，无法凝神养魂' }
+  }
+  cave.void.lingyun -= MEDITATE_COST
+  const idx = cave.void.soulRealm
+  const power = putSoulPower(4 + idx * 2)
+  persist()
+  return {
+    ok: true,
+    power,
+    msg: power > 0 ? `静心敛神，滋养识海，魂力缓缓增长 · 灵魂力 +${power}` : '灵魂力已圆满，无需再养'
+  }
+}
+
+/**
+ * 突破条件检查：灵魂经验满 + 材料齐
+ * @returns {{can:boolean, reason:string, need:object|null}}
+ */
+export function soulBreakCheck() {
+  const info = soulRealmInfo()
+  const need = info.break
+  if (!need) return { can: false, reason: '灵魂已臻帝境，无可再进', need: null }
+  if (cave.void.soulExp < info.needExp) {
+    return { can: false, reason: `灵魂经验未满 · 尚需 ${info.needExp - cave.void.soulExp}`, need }
+  }
+  const anyOk = !need.any.length || need.any.some((r) => soulMatCount(r.k) >= r.n)
+  if (!anyOk) return { can: false, reason: `缺突破材料 · ${need.anyLabel}`, need }
+  for (const r of need.mats) {
+    if (soulMatCount(r.k) < r.n) {
+      const def = SOUL_MATS.find((m) => m.key === r.k)
+      return { can: false, reason: `缺${def ? def.name : r.k} ×${r.n}`, need }
+    }
+  }
+  return { can: true, reason: '', need }
+}
+
+/**
+ * 瓶颈试炼：经验满且材料齐方可冲击下一境；失败则材料折损、神魂受创
+ * @returns {{ok:boolean, broke:string, trial:string, msg:string}}
+ */
+export function trySoulBreakthrough() {
+  const check = soulBreakCheck()
+  if (!check.can) return { ok: false, broke: '', trial: '', msg: check.reason }
+  const need = check.need
+  const before = soulRealmInfo()
+  // 消耗材料：any 组扣第一份满足的，其余固定材料照扣
+  if (need.any.length) {
+    const use = need.any.find((r) => soulMatCount(r.k) >= r.n)
+    cave.void.soulMats[use.k] -= use.n
+  }
+  for (const r of need.mats) cave.void.soulMats[r.k] -= r.n
+
+  if (Math.random() > need.rate) {
+    hurtSoul()
+    persist()
+    return {
+      ok: false, broke: '', trial: need.trial,
+      msg: `【${need.trial}失败】识海翻涌，神魂受创，材料折损，灵魂力获取减半。`
+    }
+  }
+
+  cave.void.soulRealm++
+  cave.void.soulExp = Math.max(0, cave.void.soulExp - before.needExp)
+  cave.void.soulPower = SOUL_REALMS[cave.void.soulRealm].maxPower
+  persist()
+  return {
+    ok: true, broke: SOUL_REALMS[cave.void.soulRealm].name, trial: need.trial,
+    msg: `【${need.trial}成】灵魂踏入${SOUL_REALMS[cave.void.soulRealm].name}，${need.unlock}！`
+  }
 }
 
 /** 洞府全局状态 */
@@ -1075,4 +1362,163 @@ export function addVoidExp(amount) {
   cave.exp = Math.max(0, cave.exp + n)
   persist()
   return cave.exp
+}
+
+/* ==================== 背包 · 丹药 / 武器 / 售卖 ==================== */
+
+/** 丹药售价：品级基础价 × 品质系数 */
+export function pillSellPrice(gradeIdx, quality) {
+  const base = PILL_BASE_PRICE[Math.min(PILL_BASE_PRICE.length - 1, Math.max(0, Number(gradeIdx) || 0))]
+  return sellPrice(base, quality)
+}
+/** 武器售价：档位基础价 × 品质系数 */
+export function weaponSellPrice(tier, quality) {
+  return sellPrice(weaponTierInfo(tier).base, quality)
+}
+
+/** 丹药入包（同名同品级同品质堆叠）；返回该物品引用 */
+export function addPillToBag({ name, grade, gradeIdx, quality = 'common', count = 1 }) {
+  const q = QUALITIES.some((x) => x.key === quality) ? quality : 'common'
+  const id = `${name}_${grade || ''}_${q}`
+  const found = cave.void.bagPills.find((p) => p.id === id)
+  if (found) found.count += count
+  else cave.void.bagPills.push({ id, name, grade: grade || '', gradeIdx: Number(gradeIdx) || 0, quality: q, count })
+  persist()
+  return cave.void.bagPills.find((p) => p.id === id)
+}
+
+/** 武器入包（同名同档位同品质堆叠，战力按档位×品质计）；返回该物品引用 */
+export function addWeaponToBag({ name, tier = 'normal', quality = 'common', count = 1 }) {
+  const q = QUALITIES.some((x) => x.key === quality) ? quality : 'common'
+  const t = WEAPON_TIERS.some((w) => w.key === tier) ? tier : 'normal'
+  const power = Math.max(1, Math.round(weaponTierInfo(t).power * qualityInfo(q).mul))
+  const id = `${name}_${t}_${q}`
+  const found = cave.void.bagWeapons.find((p) => p.id === id)
+  if (found) found.count += count
+  else cave.void.bagWeapons.push({ id, name, tier: t, quality: q, power, count, equipped: false })
+  persist()
+  return cave.void.bagWeapons.find((p) => p.id === id)
+}
+
+/**
+ * 出售丹药（一次一枚）
+ * @returns {{ok:boolean, msg:string, rare:boolean, price:number}}
+ */
+export function sellPill(id) {
+  const p = cave.void.bagPills.find((x) => x.id === id)
+  if (!p) return { ok: false, msg: '此丹不在囊中', rare: false, price: 0 }
+  const price = pillSellPrice(p.gradeIdx, p.quality)
+  p.count -= 1
+  if (p.count <= 0) cave.void.bagPills = cave.void.bagPills.filter((x) => x.id !== id)
+  cave.stones += price
+  persist()
+  return {
+    ok: true,
+    price,
+    rare: price >= RARE_SELL_THRESHOLD,
+    msg: `【售出${p.grade}${p.name}一枚，获得 ${price} 灵石】`
+  }
+}
+
+/**
+ * 出售武器（一次一柄）；已装备须先卸下
+ * @returns {{ok:boolean, msg:string, rare:boolean, price:number}}
+ */
+export function sellWeapon(id) {
+  const w = cave.void.bagWeapons.find((x) => x.id === id)
+  if (!w) return { ok: false, msg: '此物不在囊中', rare: false, price: 0 }
+  if (w.equipped || cave.void.equippedWeaponId === id) {
+    return { ok: false, msg: '此物已装备，请先卸下再出售', rare: false, price: 0 }
+  }
+  const price = weaponSellPrice(w.tier, w.quality)
+  w.count -= 1
+  if (w.count <= 0) cave.void.bagWeapons = cave.void.bagWeapons.filter((x) => x.id !== id)
+  cave.stones += price
+  persist()
+  const tierName = weaponTierInfo(w.tier).name
+  const unit = w.tier === 'fabao' ? '一件' : '一柄'
+  return {
+    ok: true,
+    price,
+    rare: price >= RARE_SELL_THRESHOLD,
+    msg: `【售出${tierName}${w.name}${unit}，获得 ${price} 灵石】`
+  }
+}
+
+/**
+ * 服用丹药（自用 vs 出售分开）：加修为、战力、回灵魂力
+ * @returns {{ok:boolean, msg:string, exp:number, power:number, soul:number}}
+ */
+export function usePill(id) {
+  const p = cave.void.bagPills.find((x) => x.id === id)
+  if (!p) return { ok: false, msg: '此丹不在囊中', exp: 0, power: 0, soul: 0 }
+  const g = Math.max(1, Number(p.gradeIdx) + 1)
+  const mul = qualityInfo(p.quality).mul
+  const exp = Math.round((g * 20 + 10) * mul)
+  const power = Math.round(g * 3 * mul)
+  const soul = Math.round((g * 4 + 4) * mul)
+  p.count -= 1
+  if (p.count <= 0) cave.void.bagPills = cave.void.bagPills.filter((x) => x.id !== id)
+  cave.void.zhanli += power
+  gainSoul(soul, 0)
+  addVoidExp(exp)
+  return {
+    ok: true, exp, power, soul,
+    msg: `服下${p.grade}${p.name}，药力化开 · 修为 +${exp} · 战力 +${power} · 灵魂力 +${soul}`
+  }
+}
+
+/** 装备背包武器：同一时刻仅一件，战力即时计入虚空战力 */
+export function equipWeapon(id) {
+  const w = cave.void.bagWeapons.find((x) => x.id === id)
+  if (!w) return { ok: false, msg: '此物不在囊中' }
+  if (cave.void.equippedWeaponId === id) return { ok: false, msg: '此物已装备' }
+  // 先卸下旧武器（扣回其战力）
+  unequipWeapon(true)
+  w.equipped = true
+  cave.void.equippedWeaponId = id
+  cave.void.zhanli += w.power
+  persist()
+  return { ok: true, msg: `已装备${weaponTierInfo(w.tier).name}「${w.name}」· 战力 +${w.power}` }
+}
+
+/** 卸下当前武器（silent=true 时不返回提示，供装备替换内部调用） */
+export function unequipWeapon(silent = false) {
+  const id = cave.void.equippedWeaponId
+  if (!id) return silent ? { ok: false } : { ok: false, msg: '当前未装备武器' }
+  const w = cave.void.bagWeapons.find((x) => x.id === id)
+  if (w) {
+    w.equipped = false
+    cave.void.zhanli = Math.max(0, cave.void.zhanli - w.power)
+  }
+  cave.void.equippedWeaponId = ''
+  persist()
+  return { ok: true, msg: '已卸下武器 · 战力回落' }
+}
+
+/** 用灵石购买材料（灵草 / 矿石 / 养魂灵材），一次一份 */
+export function buyMaterial(key, count = 1) {
+  const m = STORE_MATERIALS.find((x) => x.key === key)
+  if (!m) return { ok: false, msg: '此物不在货架' }
+  const n = Math.max(1, Math.floor(Number(count) || 1))
+  const cost = m.price * n
+  if (cave.stones < cost) {
+    return { ok: false, msg: '【灵石不足，无法购买】' }
+  }
+  cave.stones -= cost
+  if (m.where === 'soul') cave.void.soulMats[key] = (cave.void.soulMats[key] || 0) + n
+  else cave.void[key] = (cave.void[key] || 0) + n
+  persist()
+  return { ok: true, msg: `购入${m.name}×${n} · 灵石 -${cost}` }
+}
+
+/** 灵石静修：花灵石回灵魂力（不涨经验、不跳境界） */
+export const STONE_MEDITATE_COST = 30
+export function meditateWithStones() {
+  if (cave.stones < STONE_MEDITATE_COST) {
+    return { ok: false, msg: '【灵石不足，无法购买】' }
+  }
+  cave.stones -= STONE_MEDITATE_COST
+  const got = gainSoul(20, 0)
+  return { ok: true, power: got.power, msg: `【静心敛神，滋养识海，魂力缓缓增长】灵魂力 +${got.power} · 灵石 -${STONE_MEDITATE_COST}` }
 }

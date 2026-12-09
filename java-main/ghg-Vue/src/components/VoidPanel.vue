@@ -42,13 +42,39 @@
               <span class="sg-val">{{ cave.void.zhanli }}</span>
               <span class="sg-sub">虚空自成一档</span>
             </div>
+            <div class="sg-item">
+              <span class="sg-label">灵魂境界</span>
+              <span class="sg-val violet">{{ soulRealm.name }}</span>
+              <span class="sg-sub">最高可炼 · {{ soulRealm.note }}</span>
+            </div>
+            <div class="sg-item">
+              <span class="sg-label">灵魂力</span>
+              <span class="sg-val violet">{{ cave.void.soulPower }} / {{ soulPowerMax() }}</span>
+              <span class="sg-sub">开鼎控火之本</span>
+            </div>
           </div>
           <div class="lingyun-row">
             <span class="lr-label">虚空灵蕴</span>
             <div class="lr-bar"><i :style="{ width: lingyunPct + '%' }"></i></div>
             <span class="lr-val">{{ cave.void.lingyun }} / {{ VOID_MAX }}</span>
           </div>
+          <div class="soul-row">
+            <span class="sr-label">灵魂力</span>
+            <div class="sr-bar"><i :style="{ width: soulPct + '%' }"></i></div>
+            <span class="sr-val">{{ cave.void.soulPower }} / {{ soulPowerMax() }}</span>
+          </div>
+          <div class="soul-row insight">
+            <span class="sr-label">灵魂经验</span>
+            <div class="sr-bar"><i :style="{ width: soulExpPct + '%' }"></i></div>
+            <span class="sr-val">
+              {{ cave.void.soulExp }}<template v-if="nextSoulRealm"> / {{ soulRealm.needExp }}</template><template v-else> · 圆满</template>
+            </span>
+          </div>
+          <p v-if="soulHurt" class="soul-hurt">⚠ 神魂受损 · 灵魂力获取减半 · 余 {{ soulHurtSec }} 秒</p>
           <p class="lr-tip">虚空灵蕴独立成档 · 每一息漂泊自复（约每分钟 +{{ REGEN_PER_MIN }}）</p>
+          <p class="soul-tip">
+            炼丹 / 域外机缘涨灵魂经验；经验满 + 突破材料 + 瓶颈试炼方可升境。凝神养魂只回魂力，不跳境界。
+          </p>
         </div>
 
         <!-- 背包 -->
@@ -88,19 +114,104 @@
           </div>
         </div>
 
+        <!-- 丹药 · 兵器囊（自用：服用 / 装备；出售去坊市） -->
+        <div class="vd-panel">
+          <div class="vp-head">
+            <h3>丹药 · 兵器囊</h3>
+            <span>自用增益 · 出售在坊市</span>
+          </div>
+          <div class="bag-tabs">
+            <button
+              class="bag-tab"
+              :class="{ on: bagTab === 'pill' }"
+              @click="bagTab = 'pill'"
+            >丹药 <em>{{ cave.void.bagPills.reduce((n, p) => n + p.count, 0) }}</em></button>
+            <button
+              class="bag-tab"
+              :class="{ on: bagTab === 'weapon' }"
+              @click="bagTab = 'weapon'"
+            >兵器 <em>{{ cave.void.bagWeapons.reduce((n, w) => n + w.count, 0) }}</em></button>
+          </div>
+
+          <!-- 丹药列表 -->
+          <div v-if="bagTab === 'pill'" class="bag-inner">
+            <div v-if="!cave.void.bagPills.length" class="bag-empty">囊中无丹 · 丹炉炼制可得</div>
+            <div v-else class="bag-line" v-for="p in cave.void.bagPills" :key="p.id">
+              <span class="bl-badge" :style="{ color: qualityInfo(p.quality).color, borderColor: qualityInfo(p.quality).color }">
+                {{ qualityInfo(p.quality).name }}
+              </span>
+              <div class="bl-info">
+                <span class="bl-name">{{ p.grade }}{{ p.name }} <i>×{{ p.count }}</i></span>
+                <span class="bl-sub">售价 ◈{{ pillSellPrice(p.gradeIdx, p.quality) }} / 枚</span>
+              </div>
+              <button class="bl-btn" @click="bagUsePill(p)">服用</button>
+            </div>
+          </div>
+
+          <!-- 兵器列表 -->
+          <div v-else class="bag-inner">
+            <div v-if="!cave.void.bagWeapons.length" class="bag-empty">囊中无兵 · 锻台铸器可得</div>
+            <div v-else class="bag-line" v-for="w in cave.void.bagWeapons" :key="w.id">
+              <span class="bl-badge" :style="{ color: qualityInfo(w.quality).color, borderColor: qualityInfo(w.quality).color }">
+                {{ qualityInfo(w.quality).name }}
+              </span>
+              <div class="bl-info">
+                <span class="bl-name">{{ weaponTierInfo(w.tier).name }}·{{ w.name }} <i>×{{ w.count }}</i></span>
+                <span class="bl-sub">战力 +{{ w.power }} · 售价 ◈{{ weaponSellPrice(w.tier, w.quality) }}</span>
+              </div>
+              <button
+                v-if="!w.equipped"
+                class="bl-btn"
+                @click="bagEquip(w)"
+              >装备</button>
+              <button v-else class="bl-btn off" @click="bagUnequip">卸下</button>
+            </div>
+          </div>
+          <p class="bag-tip">服用丹药或装备兵器可自用增益；换灵石请至「坊市 · 出售」页签。</p>
+        </div>
+
+        <!-- 养魂 / 突破材料 -->
+        <div class="vd-panel">
+          <div class="vp-head"><h3>养魂灵材</h3><span>突破灵魂境界所需</span></div>
+          <div class="mat-grid">
+            <div
+              v-for="m in SOUL_MATS"
+              :key="m.key"
+              class="mat-item"
+              :class="{ none: !soulMatCount(m.key) }"
+              :title="m.use"
+            >
+              <span class="mi-ico">{{ m.ico }}</span>
+              <span class="mi-name">{{ m.name }}</span>
+              <span class="mi-val">{{ soulMatCount(m.key) }}</span>
+            </div>
+          </div>
+          <p class="mat-tip">域外养魂机缘可获 · 经验满 + 材料齐后于工坊冲击瓶颈试炼</p>
+        </div>
+
         <!-- 工坊 -->
         <div class="vd-panel">
-          <div class="vp-head"><h3>虚空工坊</h3><span>丹道熟练度 {{ cave.void.danExp }}</span></div>
+          <div class="vp-head"><h3>虚空工坊</h3><span>丹道 {{ cave.void.danExp }} · 铸器 {{ cave.void.forgeExp }}</span></div>
           <div class="work-grid">
             <button class="work-btn" @click="openAlch">
               <span class="wb-name">丹炉炼丹</span>
               <span class="wb-cost">九品丹方 · 熟练度解锁</span>
-              <span class="wb-gain">成则修为战力双增</span>
+              <span class="wb-gain">成丹入囊 · 可服用可出售</span>
             </button>
             <button class="work-btn" :disabled="cave.void.stone < FORGE_COST" @click="craftForge">
               <span class="wb-name">锻台铸器</span>
               <span class="wb-cost">消耗星陨矿石 ×{{ FORGE_COST }}</span>
-              <span class="wb-gain">成则战力 +{{ FORGE_POWER }}</span>
+              <span class="wb-gain">成器入囊 · 可装备可出售</span>
+            </button>
+            <button class="work-btn soul" :disabled="cave.void.lingyun < MEDITATE_COST" @click="doMeditate">
+              <span class="wb-name">凝神养魂</span>
+              <span class="wb-cost">耗虚空灵蕴 ×{{ MEDITATE_COST }}</span>
+              <span class="wb-gain">静心敛神 · 缓慢回魂力</span>
+            </button>
+            <button class="work-btn break" :disabled="!breakCheck.can" @click="doBreakthrough">
+              <span class="wb-name">灵魂突破</span>
+              <span class="wb-cost">{{ breakCheck.reason || (soulRealm.break ? soulRealm.break.trial : '已臻帝境') }}</span>
+              <span class="wb-gain">经验满 + 材料齐 · 冲击{{ nextSoulRealm ? nextSoulRealm.name : '更高的灵魂境界' }}</span>
             </button>
           </div>
           <p class="work-tip">火候与熔炼皆有成败 · 失败则材料尽数损毁</p>
@@ -181,15 +292,23 @@
       <div v-if="alch.open" class="vd-mask" @click.self="closeAlch">
         <div class="vd-modal alch-modal">
           <div class="alch-head">
-            <p class="enc-tag">【丹炉 · 丹道九品】</p>
-            <p class="alch-exp">丹道熟练度 <b>{{ cave.void.danExp }}</b> · 成丹方涨 · 九品需 600</p>
+            <p class="enc-tag">【丹炉 · 丹道十品】</p>
+            <p class="alch-exp">
+              丹道熟练度 <b>{{ cave.void.danExp }}</b> · 灵魂境界 <b class="violet">{{ soulRealm.name }}</b> · 灵魂力 <b class="violet">{{ cave.void.soulPower }}/{{ soulPowerMax() }}</b>
+            </p>
+            <p class="alch-soul-tip">灵魂境界决定炼丹上限 · 凡境一至七品 / 灵境八品赋灵 / 天境九品 / 帝境帝品</p>
+            <label class="uplift-toggle" :class="{ on: uplift }">
+              <input type="checkbox" v-model="uplift" />
+              <span class="ut-box">✦</span>
+              <span class="ut-text">升灵：额外耗大量灵魂力，品相提升；灵魂不足则炸鼎，材料尽毁</span>
+            </label>
           </div>
           <div class="alch-list">
             <div
               v-for="p in PILLS"
               :key="p.grade"
               class="alch-row"
-              :class="{ locked: !pillUnlocked(p), poor: pillUnlocked(p) && !pillAfford(p) }"
+              :class="{ locked: !pillUnlocked(p) || !pillSoulUnlocked(p), poor: pillUsable(p) && (!pillAfford(p) || !pillSoulAfford(p)) }"
             >
               <div class="ar-line1">
                 <span class="ar-grade">{{ p.grade }}</span>
@@ -198,17 +317,20 @@
               </div>
               <div class="ar-line2">
                 <span>需熟练 {{ p.needExp }}</span>
+                <span>需灵魂 {{ SOUL_REALMS[p.needSoul].name }}</span>
                 <span>耗 {{ costText(p) }}</span>
               </div>
               <div class="ar-line3">
-                <span v-if="!pillUnlocked(p)" class="ar-lock">丹道未精 · 需熟练度 {{ p.needExp }}</span>
+                <span v-if="!pillSoulUnlocked(p)" class="ar-lock">灵魂未至{{ SOUL_REALMS[p.needSoul].name }} · 不可开鼎</span>
+                <span v-else-if="!pillUnlocked(p)" class="ar-lock">丹道未精 · 需熟练度 {{ p.needExp }}</span>
+                <span v-else-if="!pillSoulAfford(p)" class="ar-lock weak">【灵魂力不足，难以控火，无法开鼎炼丹】</span>
                 <button v-else class="ar-btn" :disabled="!pillAfford(p)" @click="refine(p)">
-                  {{ pillAfford(p) ? '起火炼丹' : '材料不足' }}
+                  {{ pillAfford(p) ? (uplift ? '升灵起火 · 炼丹' : '起火炼丹') : '材料不足' }}
                 </button>
               </div>
             </div>
           </div>
-          <p class="alch-tip">成丹有普通 / 小成 / 大成之分 · 越上品越难成 · 失败则材料尽损且熟练度不涨</p>
+          <p class="alch-tip">成丹有普通 / 小成 / 大成之分 · 八品起需灵境，可赋灵引丹雷 · 升灵有炸鼎风险 · 失败则材料尽损</p>
           <button class="res-btn" @click="closeAlch">收 炉</button>
         </div>
       </div>
@@ -227,8 +349,33 @@ import {
   realmTable,
   REALM_COUNT,
   VOID_MAX,
+  SOUL_REALMS,
+  SOUL_MATS,
+  MEDITATE_COST,
+  soulRealmInfo,
+  soulPowerMax,
+  isSoulHurt,
+  soulHurtLeft,
+  soulMatCount,
+  gainSoul,
+  addSoulMat,
+  meditate,
+  trySoulBreakthrough,
+  soulBreakCheck,
+  hurtSoul,
   persistCave,
-  addVoidExp
+  addVoidExp,
+  QUALITIES,
+  WEAPON_TIERS,
+  addPillToBag,
+  addWeaponToBag,
+  pillSellPrice,
+  weaponSellPrice,
+  qualityInfo,
+  weaponTierInfo,
+  usePill,
+  equipWeapon,
+  unequipWeapon
 } from '../composables/useCave.js'
 
 const emit = defineEmits(['back', 'toast'])
@@ -246,6 +393,12 @@ const FORGE_POWER = 20
 const CRAFT_RATE = 0.7
 /** 踏天境（17）：传说级存在，极少概率刷出 */
 const TATIAN_IDX = 17
+/** 域外漂泊：有概率汲取一缕灵魂力 */
+const ROAM_SOUL_RATE = 0.18
+/** 击杀妖兽：有概率获得灵魂力，修为越高所得越丰 */
+const KILL_SOUL_RATE = 0.45
+/** 每次域外前行撞见养魂机缘的概率 */
+const SOUL_CHANCE = 0.28
 
 /* ==================== 丹道九品配方表 ====================
  * needExp 熟练度门槛 / rate 基础成丹率 / cost 材料 / expGain 熟练度奖励
@@ -256,6 +409,7 @@ const TATIAN_IDX = 17
 const PILLS = [
   {
     grade: '一品', name: '聚灵丹', needExp: 0, rate: 0.85, expGain: 2,
+    needSoul: 0, soulCost: 3, upliftCost: 20,
     cost: { herb: 2 },
     common: { exp: 12, power: 5, text: '丹香清淡，药力缓缓滋养肉身。' },
     small: { exp: 18, power: 8, text: '丹光温润，药力醇厚几分。' },
@@ -264,6 +418,7 @@ const PILLS = [
   },
   {
     grade: '二品', name: '凝元丹', needExp: 20, rate: 0.78, expGain: 3,
+    needSoul: 0, soulCost: 4, upliftCost: 22,
     cost: { herb: 3 },
     common: { exp: 22, power: 9, text: '元力流转，滋养经脉。' },
     small: { exp: 32, power: 13, text: '丹带微光，药力绵长。' },
@@ -272,6 +427,7 @@ const PILLS = [
   },
   {
     grade: '三品', name: '固元丹', needExp: 50, rate: 0.70, expGain: 5,
+    needSoul: 0, soulCost: 6, upliftCost: 25,
     cost: { herb: 4 },
     common: { exp: 35, power: 14, text: '丹光内敛，元气渐固，根基为之扎实。' },
     small: { exp: 50, power: 20, text: '丹纹隐现，元力灌体，周身筋骨齐鸣。' },
@@ -280,6 +436,7 @@ const PILLS = [
   },
   {
     grade: '四品', name: '紫纹丹', needExp: 90, rate: 0.62, expGain: 7,
+    needSoul: 0, soulCost: 8, upliftCost: 28,
     cost: { herb: 5 },
     common: { exp: 50, power: 22, text: '丹身泛紫，药力沉厚，肉身强度骤增。' },
     small: { exp: 75, power: 32, text: '紫纹流转，丹韵入骨，气力大幅攀升。' },
@@ -288,6 +445,7 @@ const PILLS = [
   },
   {
     grade: '五品', name: '青冥丹', needExp: 150, rate: 0.53, expGain: 10,
+    needSoul: 0, soulCost: 10, upliftCost: 32,
     cost: { herb: 6 },
     common: { exp: 70, power: 30, text: '丹色青冥，寒气入体，淬炼出一身筋骨。' },
     small: { exp: 100, power: 42, text: '丹泛幽光，青冥之气游走四肢百骸。' },
@@ -296,6 +454,7 @@ const PILLS = [
   },
   {
     grade: '六品', name: '玄灵丹', needExp: 230, rate: 0.44, expGain: 15,
+    needSoul: 0, soulCost: 13, upliftCost: 36,
     cost: { herb: 7, benyuanSui: 1 },
     common: { exp: 95, power: 42, text: '本源入丹，玄灵之气缓缓浸润神魂。' },
     small: { exp: 135, power: 58, text: '丹含本源，玄光流转，修为战力齐涨。' },
@@ -304,6 +463,7 @@ const PILLS = [
   },
   {
     grade: '七品', name: '化涅丹', needExp: 330, rate: 0.35, expGain: 22,
+    needSoul: 0, soulCost: 16, upliftCost: 40,
     cost: { herb: 8, benyuanSui: 2 },
     common: { exp: 130, power: 60, text: '丹蕴涅意，化去旧滞，气血为之一新。' },
     small: { exp: 180, power: 85, text: '涅力流转，洗髓伐骨，战力大幅跃升。' },
@@ -312,6 +472,7 @@ const PILLS = [
   },
   {
     grade: '八品', name: '归虚丹', needExp: 450, rate: 0.25, expGain: 30,
+    needSoul: 1, soulCost: 35, upliftCost: 50,
     cost: { herb: 10, benyuanSui: 3 },
     common: { exp: 180, power: 90, text: '丹意归虚，虚实相生，修为陡增。' },
     small: { exp: 260, power: 125, text: '丹霞内敛，虚气萦绕，一身战力几近翻倍。' },
@@ -320,11 +481,21 @@ const PILLS = [
   },
   {
     grade: '九品', name: '踏天圣丹', needExp: 600, rate: 0.12, expGain: 50,
+    needSoul: 2, soulCost: 70, upliftCost: 80,
     cost: { herb: 12, benyuanSui: 4, tatianSui: 1 },
     common: { exp: 300, power: 150, text: '丹蕴大道，识海轰鸣。' },
     small: { exp: 420, power: 210, text: '丹霞升腾，道韵萦绕身躯。' },
     great: { exp: 600, power: 300, text: '丹成天地变色，虚空生香，乃是难得的九品大成丹。' },
     burst: '道力狂暴，丹炉震颤，宝材尽散。'
+  },
+  {
+    grade: '帝品', name: '轮回帝丹', needExp: 900, rate: 0.06, expGain: 80,
+    needSoul: 3, soulCost: 120, upliftCost: 120,
+    cost: { herb: 16, benyuanSui: 6, tatianSui: 3 },
+    common: { exp: 450, power: 220, text: '帝丹初成，轮回之力在丹田内凝成一尊虚影。' },
+    small: { exp: 650, power: 320, text: '帝威浩荡，丹开一线天，你已能听见轮回的回响。' },
+    great: { exp: 900, power: 450, text: '帝品大成，丹出而诸天低垂，一枚丹中藏有一方轮回。' },
+    burst: '帝火倒卷，道痕崩碎，所有宝材尽归虚无。'
   }
 ]
 
@@ -334,6 +505,56 @@ const TIER_WEIGHT = [
   { key: 'small', min: 0.65, max: 0.90 },
   { key: 'great', min: 0.90, max: 1 }
 ]
+/** 品相顺序与名称（升灵在此序列上提升一级；灵丹为赋灵后的大成丹） */
+const TIER_ORDER = ['common', 'small', 'great']
+const TIER_NAME = { common: '普通', small: '小成', great: '大成', spirit: '灵丹' }
+
+/** 品相 → 物品品质（普通/良品/上品/极品）；灵丹为极品 */
+function pillQuality(tier, spirit) {
+  if (spirit) return 'best'
+  return ({ common: 'common', small: 'good', great: 'fine' })[tier] || 'common'
+}
+
+/** 铸器产出武器名（按档位取一组） */
+const WEAPON_NAMES = {
+  normal: ['铁剑', '青铜刀', '梨花枪', '柳叶匕'],
+  fali: ['玄铁重剑', '青锋法剑', '赤炎刀', '寒月枪'],
+  lingqi: ['灵霄剑', '万钧锤', '碧落弓', '游龙枪'],
+  fabao: ['诛仙剑', '太虚轮', '太极图', '山河鼎']
+}
+/** 铸器档位：随铸器熟练度提升，高档概率增大 */
+function rollWeaponTier() {
+  const e = cave.void.forgeExp
+  const r = Math.random()
+  if (e < 10) return 'normal'
+  if (e < 30) return r < 0.7 ? 'normal' : 'fali'
+  if (e < 60) return r < 0.25 ? 'normal' : r < 0.75 ? 'fali' : 'lingqi'
+  return r < 0.1 ? 'fali' : r < 0.6 ? 'lingqi' : 'fabao'
+}
+/** 铸器品质：随熟练度略微提升高品质概率 */
+function rollQuality() {
+  const r = Math.random()
+  const bonus = Math.min(0.15, cave.void.forgeExp * 0.002)
+  if (r < 0.55 - bonus) return 'common'
+  if (r < 0.82 - bonus * 0.3) return 'good'
+  if (r < 0.96) return 'fine'
+  return 'best'
+}
+
+/* ==================== 灵魂境界展示 ==================== */
+const soulRealm = computed(() => soulRealmInfo())
+const soulPct = computed(() =>
+  Math.min(100, Math.round((cave.void.soulPower / soulPowerMax()) * 100))
+)
+const nextSoulRealm = computed(() => SOUL_REALMS[cave.void.soulRealm + 1] || null)
+const soulExpPct = computed(() => {
+  const cur = SOUL_REALMS[cave.void.soulRealm]
+  if (!cur.needExp) return 100
+  return Math.min(100, Math.max(0, Math.round((cave.void.soulExp / cur.needExp) * 100)))
+})
+const soulHurt = computed(() => isSoulHurt())
+const soulHurtSec = computed(() => soulHurtLeft())
+const breakCheck = computed(() => soulBreakCheck())
 
 /* ==================== 境界序号 ==================== */
 /** 自身境界序号（1～17，沿用主页境界）：按修为取当前境，踏天圆满取末境 */
@@ -549,10 +770,127 @@ const RESOURCE_EVENTS = [
   }
 ]
 
+/* ==================== 养魂机缘事件池（灵魂经验主要来源） ====================
+ * fx 支持：soulExp 灵魂经验 / soulPower 灵魂力 / mat:xxx 养魂材料
+ * risk：{ chance 成功率, failText 失败文案, failFx 失败效果 }；失败可能神魂受创
+ * extra：命中时展示的弹窗短句
+ * ============================================================= */
+const SOUL_EVENTS = [
+  {
+    name: '玉灵粉尘', kindName: '养魂奇物',
+    text: '一缕莹白粉尘自星尘间浮起，触之识海微震——竟是养魂至宝玉灵粉尘。',
+    options: [
+      { label: '炼化粉尘', kind: 'soul', text: '你敛神炼化，粉尘没入识海。',
+        fx: { soulExp: 16, 'mat:matYuling': 1 }, extra: '【炼化玉灵粉尘，识海震动，灵魂向着灵境靠近】' },
+      { label: '收起备用', kind: 'soul', text: '你将粉尘收入囊中，留待突破之用。',
+        fx: { 'mat:matYuling': 2 }, extra: '【玉灵粉尘入囊，可作突破灵境之资】' }
+    ]
+  },
+  {
+    name: '地心魂髓', kindName: '养魂奇物',
+    text: '一滴湛蓝魂髓悬浮虚空，内里魂气翻涌，乃是地心所凝的养魂精髓。',
+    options: [
+      { label: '炼化魂髓', kind: 'soul', text: '魂髓入喉，识海如被清泉涤荡。',
+        fx: { soulExp: 22, soulPower: 10, 'mat:matDixin': 1 }, extra: '【地心魂髓入体，识海清明，灵魂经验大涨】' },
+      { label: '小心封存', kind: 'soul', text: '你以玉匣封存魂髓，留作日后突破天境。',
+        fx: { 'mat:matDixin': 1 } }
+    ]
+  },
+  {
+    name: '魂婴果', kindName: '养魂奇物',
+    text: '一枚晶莹若婴的灵果挂在虚无枝头，果香入鼻，神魂为之一振。',
+    options: [
+      { label: '服食魂婴果', kind: 'soul', text: '灵果化液，滋养识海。',
+        fx: { soulExp: 28, soulPower: 12 }, extra: '【魂婴果入腹，魂婴低鸣，灵魂飞速壮大】' },
+      { label: '摘取留用', kind: 'soul', text: '你摘下灵果妥善收好。', fx: { 'mat:matHunying': 1 } }
+    ]
+  },
+  {
+    name: '菩提心', kindName: '养魂奇物',
+    text: '虚空深处一点金光凝结成心形，传闻是菩提悟道所遗，可稳固神魂。',
+    options: [
+      { label: '参悟菩提心', kind: 'soul', text: '你以神魂贴合金心，万念俱寂。',
+        fx: { soulExp: 34, soulPower: 15, 'mat:matPutixin': 1 }, extra: '【菩提心映照识海，万念澄明，灵魂几近实体】' },
+      { label: '收取金心', kind: 'soul', text: '你收起菩提心，作为帝境突破的底蕴。', fx: { 'mat:matPutixin': 1 } }
+    ]
+  },
+  {
+    name: '养魂涎', kindName: '养魂奇物',
+    text: '一缕黏稠的乳白浆液自虚空渗出，温润养魂，是难得的养魂涎。',
+    options: [
+      { label: '抹入识海', kind: 'soul', text: '养魂涎渗入眉心，神魂舒泰。',
+        fx: { soulExp: 18, soulPower: 8 }, extra: '【养魂涎滋养识海，魂力缓缓充盈】' },
+      { label: '收起备用', kind: 'soul', text: '你以玉瓶盛装养魂涎。', fx: { 'mat:matYanghun': 1 } }
+    ]
+  },
+  {
+    name: '残魂本源', kindName: '魂念',
+    text: '一缕残魂在虚空游离，本源纯净，却残留执念。炼化可得大补，亦有被魂念侵蚀之险。',
+    options: [
+      { label: '炼化残魂', kind: 'soul', text: '你张开了识海，裹住这缕残魂本源……',
+        fx: { soulExp: 30, soulPower: 16, 'mat:matBenyuan': 1 },
+        risk: { chance: 0.7, failText: '残魂执念骤然反噬，神魂遭凶念侵蚀！', failHurt: true, failFx: {} },
+        extra: '【吞噬残魂本源，魂力暴涨，识海隐隐躁动】' },
+      { label: '静心超度', kind: 'dao', text: '你诵念清心诀，助残魂散去，心性反有所得。', fx: { daoxin: 8, soulExp: 8 } }
+    ]
+  },
+  {
+    name: '凶魂咆哮', kindName: '凶险',
+    text: '一头凶魂扑面而来，魂气暴戾。强行吞噬可令魂力暴涨，但神魂受创之险极大。',
+    options: [
+      { label: '强行吞噬凶魂', kind: 'soul', text: '你张口吞下这缕凶魂，魂力陡然暴涨！',
+        fx: { soulExp: 24, soulPower: 30 },
+        risk: { chance: 0.5, failText: '凶念入识，神魂遭创！', failHurt: true, failFx: {} },
+        extra: '【吞噬残魂本源，魂力暴涨，识海隐隐躁动】' },
+      { label: '避其锋芒', kind: 'leave', text: '凶魂暴戾难近，你悄然退开。', fx: {} }
+    ]
+  },
+  {
+    name: '远古识海遗迹', kindName: '奇遇',
+    text: '一片古老识海遗迹浮现星海，无数灵魂道痕沉浮，乃是千载难逢的大机缘。',
+    options: [
+      { label: '闯入遗迹', kind: 'soul', text: '你踏入遗迹，灵魂道痕尽数灌入识海。',
+        fx: { soulExp: 45, soulPower: 20, 'mat:matFamen': 1, 'mat:matYuling': 2 },
+        risk: { chance: 0.75, failText: '识海道痕过于驳杂，神魂受创！', failHurt: true, failFx: {} },
+        extra: '【远古识海遗迹现世，灵魂传承入体，境界指日可待】' },
+      { label: '外围拾遗', kind: 'soul', text: '你在遗迹外围拾得些许遗物。', fx: { soulExp: 12, 'mat:matYuling': 1 } }
+    ]
+  },
+  {
+    name: '灵魂试炼', kindName: '奇遇',
+    text: '一道虚影现身：“过我灵魂试炼，可获大赐。” 试炼之中，神魂将受考验。',
+    options: [
+      { label: '踏入试炼', kind: 'soul', text: '你闭目踏入试炼幻境，神魂经受层层磨砺。',
+        fx: { soulExp: 40, soulPower: 12, 'mat:matDanling': 1 },
+        risk: { chance: 0.65, failText: '试炼未能通过，神魂受创！', failHurt: true, failFx: {} },
+        extra: '【灵魂试炼通过，神魂淬炼，灵魂经验大涨】' },
+      { label: '不敢冒险', kind: 'leave', text: '你自知神魂未稳，暂且退去。', fx: {} }
+    ]
+  },
+  {
+    name: '天墓之魂', kindName: '稀有大机缘',
+    text: '星海尽头，一座天墓若隐若现，一缕至强魂念自墓中飘出——天墓之魂，帝境突破的顶级本源！',
+    options: [
+      { label: '夺取天墓之魂', kind: 'soul', text: '你倾尽神魂，向那天墓之魂抓去……',
+        fx: { soulExp: 60, soulPower: 25, 'mat:matTianmu': 1 },
+        risk: { chance: 0.4, failText: '天墓之魂反噬，神魂几近崩裂！', failHurt: true, failFx: { soulExp: -15 } },
+        extra: '【天墓之魂入手，稀有大机缘，帝境可期！】' }
+    ]
+  }
+]
+
 /* ==================== 面板状态 ==================== */
 const toastMsg = ref('')
 const toastShow = ref(false)
 let toastTimer = null
+
+/** 丹药 / 武器背包当前页签 */
+const bagTab = ref('pill')
+
+/** 服用丹药 / 装备武器（自用，与坊市出售分开） */
+function bagUsePill(p) { toast(usePill(p.id).msg) }
+function bagEquip(w) { toast(equipWeapon(w.id).msg) }
+function bagUnequip() { toast(unequipWeapon().msg) }
 
 function toast(msg) {
   toastMsg.value = msg
@@ -623,14 +961,33 @@ const FX_NAME = {
   tatianSui: '踏天道痕碎片'
 }
 
+/** 养魂材料 key → 名称 */
+function matName(k) {
+  const def = SOUL_MATS.find((m) => m.key === k.replace('mat:', ''))
+  return def ? def.name : k
+}
+
 /** fx 生效（exp 走主页修为本账），返回提示文案列表 */
 function applyFx(fx, mult = 1) {
   const parts = []
   for (const k of Object.keys(fx || {})) {
     let v = Math.floor(Number(fx[k]) || 0)
     if (!v) continue
+    // 灵魂字段与材料不吃境界碾压翻倍
+    const isSoulKey = k.startsWith('mat:') || k === 'soulExp' || k === 'soulPower'
+    if (k === 'soulExp' || k === 'soulPower') {
+      const got = gainSoul(k === 'soulPower' ? v : 0, k === 'soulExp' ? v : 0)
+      const real = k === 'soulPower' ? got.power : got.exp
+      if (real) parts.push({ text: `${FX_NAME[k] || (k === 'soulExp' ? '灵魂经验' : '灵魂力')} ${real > 0 ? '+' + real : real}`, bad: real < 0 })
+      continue
+    }
+    if (k.startsWith('mat:')) {
+      addSoulMat(k.replace('mat:', ''), v)
+      parts.push({ text: `${matName(k)} ${v > 0 ? '+' + v : v}`, bad: v < 0 })
+      continue
+    }
     // 境界碾压：材料掉落翻倍（只乘材料，不乘修为 / 道心 / 战力）
-    if (mult > 1 && k !== 'exp' && k !== 'daoxin' && k !== 'zhanli') v *= mult
+    if (mult > 1 && k !== 'exp' && k !== 'daoxin' && k !== 'zhanli' && !isSoulKey) v *= mult
     if (k === 'exp') {
       addVoidExp(v)
     } else {
@@ -646,24 +1003,34 @@ const enc = reactive({ open: false, encounter: null, kindName: '', metName: '', 
 const res = reactive({ open: false, tag: '', text: '', parts: [], hint: '', extra: '' })
 /** 丹炉弹窗 */
 const alch = reactive({ open: false })
+/** 是否在炼丹时尝试升灵（额外耗灵魂力，有炸鼎风险） */
+const uplift = ref(false)
 
 function openAlch() { alch.open = true }
 function closeAlch() { alch.open = false }
 
 /** 丹方是否已解锁（丹道熟练度达标） */
 function pillUnlocked(p) { return cave.void.danExp >= p.needExp }
+/** 灵魂境界是否够炼此丹（八品灵境 / 九品天境 / 帝品帝境） */
+function pillSoulUnlocked(p) { return cave.void.soulRealm >= p.needSoul }
+/** 开鼎灵魂力是否足够 */
+function pillSoulAfford(p) { return cave.void.soulPower >= p.soulCost }
+/** 门槛全过（熟练度 + 灵魂境界） */
+function pillUsable(p) { return pillUnlocked(p) && pillSoulUnlocked(p) }
 /** 材料是否充足 */
 function pillAfford(p) {
   return cave.void.herb >= (p.cost.herb || 0)
     && cave.void.benyuanSui >= (p.cost.benyuanSui || 0)
     && cave.void.tatianSui >= (p.cost.tatianSui || 0)
 }
-/** 材料消耗文案 */
+/** 材料 + 灵魂力消耗文案 */
 function costText(p) {
   const parts = []
   if (p.cost.herb) parts.push(`灵草×${p.cost.herb}`)
   if (p.cost.benyuanSui) parts.push(`本源碎料×${p.cost.benyuanSui}`)
   if (p.cost.tatianSui) parts.push(`踏天道痕×${p.cost.tatianSui}`)
+  parts.push(`灵魂力×${p.soulCost}`)
+  if (uplift.value) parts.push(`升灵再耗×${p.upliftCost}`)
   return parts.join(' · ')
 }
 /** 成丹后掷品相 */
@@ -701,6 +1068,20 @@ function roam() {
   }
   cave.void.lingyun -= ROAM_COST
   persistCave()
+
+  // 养魂机缘：约 28% 概率撞见养魂奇物 / 残魂 / 奇遇（灵魂经验主要来源）
+  if (Math.random() < SOUL_CHANCE) {
+    const ev = SOUL_EVENTS[Math.floor(Math.random() * SOUL_EVENTS.length)]
+    enc.open = true
+    enc.encounter = ev
+    enc.kindName = `养魂机缘 · ${ev.kindName}`
+    enc.metName = ev.name
+    enc.metType = 'soul'
+    enc.enemy = 0
+    enc.text = ev.text
+    enc.options = ev.options
+    return
+  }
 
   // 杀伐渐重：凶物更易现身（遇人遇妖概率 0.7 → 0.85）；守心悟道：凶物不愿靠近（→ 0.55）
   const hostileRate = auraKill.value ? 0.85 : auraPeace.value ? 0.55 : 0.7
@@ -745,37 +1126,79 @@ function chooseOption(i) {
   let parts = []
   const enemy = enc.enemy
   const isFight = o.kind === 'fight'
+  const crushed = isFight && enemy > 0 && selfIdx.value >= enemy + 2
+  const wounded = isFight && enemy > 0 && selfIdx.value < enemy
 
   if (isFight) cave.void.killActions++
   else if (o.kind === 'dao') cave.void.daoActions++
 
-  if (isFight && enemy > 0) {
-    if (selfIdx.value >= enemy + 2) {
-      // 境界碾压：材料掉落翻倍
-      parts = applyFx(o.fx, 2)
-      hint = '【境界碾压】你修为高于对方，对手难以抵挡，材料尽数落入你手。'
-      openResult({ tag: `${enc.metName} · 境界碾压`, text: '你境高一层如渊压顶，对方几无还手之力。' + o.text, parts, hint, bad: false })
-    } else if (selfIdx.value < enemy) {
-      // 强战重创：无所得，修为大损
-      const loss = Math.max(30, Math.round(cave.exp * 0.15))
-      addVoidExp(-loss)
-      cave.void.daoxin = Math.max(0, cave.void.daoxin - 2)
-      hint = '【境界差距悬殊】对方修为远高于你，强行出手风险极大，慎战！'
-      openResult({
-        tag: `${enc.metName} · 重创`,
-        text: `你强行出手，被一击震伤，星海狼狈而退。修为 -${loss} · 道心 -2`,
-        parts,
-        hint,
-        bad: true
-      })
-    } else {
-      parts = applyFx(o.fx)
-      openResult({ tag: `${enc.metName} · 交锋`, text: o.text, parts })
+  /* 养魂机缘：结算 fx（含灵魂经验 / 材料），并按 risk 判定是否神魂受创 */
+  if (o.kind === 'soul') {
+    const parts = applyFx(o.fx)
+    let text = o.text
+    let extra = o.extra || ''
+    if (o.risk) {
+      if (Math.random() < o.risk.chance) {
+        parts.push(...applyFx(o.risk.failFx || {}))
+      } else {
+        if (o.risk.failHurt) {
+          hurtSoul()
+          text += ' ' + o.risk.failText
+          extra = '【神魂遭凶念侵蚀，灵魂力受损，需静养恢复】'
+        }
+      }
     }
+    persistCave()
+    openResult({ tag: `养魂机缘 · ${enc.metName}`, text, parts, extra, bad: false })
+    closeEnc()
+    return
+  }
+
+  /* 域外所得灵魂力：击杀妖兽概率较高、论道 / 资源概率较低；重创则一无所获 */
+  let soulParts = []
+  let soulExtra = ''
+  if (!wounded) {
+    const killedYaoshou = isFight && enc.metType === '妖兽' && enemy > 0
+    const rate = killedYaoshou ? KILL_SOUL_RATE : ROAM_SOUL_RATE
+    if (Math.random() < rate) {
+      const want = killedYaoshou
+        ? 4 + Math.floor(Math.random() * (3 + cave.void.soulRealm * 3))
+        : 1 + Math.floor(Math.random() * 3)
+      const got = gainSoul(want, killedYaoshou ? 2 + cave.void.soulRealm : 1)
+      if (got.power > 0) soulParts.push({ text: `灵魂力 +${got.power}` })
+      if (got.exp > 0) soulParts.push({ text: `灵魂经验 +${got.exp}` })
+    }
+  }
+
+  if (crushed) {
+    // 境界碾压：材料掉落翻倍
+    parts = applyFx(o.fx, 2)
+    hint = '【境界碾压】你修为高于对方，对手难以抵挡，材料尽数落入你手。'
+    openResult({
+      tag: `${enc.metName} · 境界碾压`,
+      text: '你境高一层如渊压顶，对方几无还手之力。' + o.text,
+      parts: [...parts, ...soulParts], hint, extra: soulExtra, bad: false
+    })
+  } else if (wounded) {
+    // 强战重创：无所得，修为大损
+    const loss = Math.max(30, Math.round(cave.exp * 0.15))
+    addVoidExp(-loss)
+    cave.void.daoxin = Math.max(0, cave.void.daoxin - 2)
+    hint = '【境界差距悬殊】对方修为远高于你，强行出手风险极大，慎战！'
+    openResult({
+      tag: `${enc.metName} · 重创`,
+      text: `你强行出手，被一击震伤，星海狼狈而退。修为 -${loss} · 道心 -2`,
+      parts, hint, bad: true
+    })
   } else {
-    // 论道 / 资源 / 离去
+    // 交锋 / 论道 / 资源 / 离去
     parts = applyFx(o.fx)
-    openResult({ tag: enc.metName + (isFight ? ' · 出手' : ''), text: o.text, parts })
+    openResult({
+      tag: enc.metName + (isFight ? ' · 出手' : ''),
+      text: o.text,
+      parts: [...parts, ...soulParts],
+      extra: soulExtra
+    })
   }
 
   persistCave()
@@ -792,10 +1215,26 @@ function openResult({ tag, text, parts = [], hint = '', extra = '', bad = false 
 }
 
 /* ==================== 工坊 · 丹炉 ==================== */
-/** 炼制一炉：先扣材料 → 判定成丹率 → 成丹再掷品相 → 结算修为/战力/熟练度 */
+/**
+ * 炼制一炉：
+ * 1. 灵魂境界 / 熟练度 / 灵魂力 / 材料四重门槛，灵魂力不足直接不能开鼎
+ * 2. 扣材料与灵魂力（八品起为大量）→ 成丹率判定
+ * 3. 勾选升灵：再耗大量灵魂力，品相提升，失败则炸鼎材料尽毁
+ * 4. 八品起灵魂境界达标有机会赋灵、触发丹雷；九品需天境，帝品需帝境
+ * 5. 结算修为 / 战力 / 熟练度，并弹出灵魂相关短句
+ */
 function refine(p) {
+  // 门槛：灵魂境界 → 熟练度 → 灵魂力 → 材料
+  if (!pillSoulUnlocked(p)) {
+    toast(`灵魂未至${SOUL_REALMS[p.needSoul].name} · 不可开鼎炼制${p.grade}丹`)
+    return
+  }
   if (!pillUnlocked(p)) {
     toast(`丹道未精 · 需熟练度 ${p.needExp}`)
+    return
+  }
+  if (!pillSoulAfford(p)) {
+    toast('【灵魂力不足，难以控火，无法开鼎炼丹】')
     return
   }
   if (!pillAfford(p)) {
@@ -803,53 +1242,119 @@ function refine(p) {
     return
   }
 
-  // 1) 扣材料
-  cave.void.herb -= (p.cost.herb || 0)
-  cave.void.benyuanSui -= (p.cost.benyuanSui || 0)
-  cave.void.tatianSui -= (p.cost.tatianSui || 0)
+  const willUplift = uplift.value
+  const needSoul = p.soulCost + (willUplift ? p.upliftCost : 0)
 
-  // 2) 成丹率判定
-  if (Math.random() >= p.rate) {
+  // 升灵需额外大量灵魂力：灵魂不足则强开丹炉，神魂一散，炸鼎材料尽毁
+  if (cave.void.soulPower < needSoul) {
+    cave.void.soulPower = 0
+    cave.void.herb -= (p.cost.herb || 0)
+    cave.void.benyuanSui -= (p.cost.benyuanSui || 0)
+    cave.void.tatianSui -= (p.cost.tatianSui || 0)
     persistCave()
     openResult({
-      tag: `丹炉 · ${p.name} · 炸炉`,
-      text: p.burst,
+      tag: `丹炉 · ${p.name} · 炸鼎`,
+      text: `【灵魂力不足，难以控火，无法开鼎炼丹】升灵尚需灵魂力 ${p.upliftCost}，你强开丹炉，神魂一散，丹炉轰然炸裂！`,
       hint: '材料尽数损毁 · 丹道熟练度不涨',
       bad: true
     })
     return
   }
 
-  // 3) 品相判定
-  const tier = rollTier()
-  const gain = p[tier]
-  const tierName = { common: '普通', small: '小成', great: '大成' }[tier]
+  // 1) 扣材料与灵魂力
+  cave.void.herb -= (p.cost.herb || 0)
+  cave.void.benyuanSui -= (p.cost.benyuanSui || 0)
+  cave.void.tatianSui -= (p.cost.tatianSui || 0)
+  cave.void.soulPower = Math.max(0, cave.void.soulPower - needSoul)
 
-  // 4) 结算：修为走主页本账，战力走虚空自成一档，熟练度增长
-  addVoidExp(gain.exp)
-  cave.void.zhanli += gain.power
+  // 2) 成丹率判定：炸炉则丹火反噬，扣灵魂力，严重时神魂受损
+  if (Math.random() >= p.rate) {
+    const backlash = 3 + p.needSoul * 4 + Math.floor(Math.random() * 4)
+    cave.void.soulPower = Math.max(0, cave.void.soulPower - backlash)
+    const damaged = Math.random() < 0.2 + p.needSoul * 0.12
+    if (damaged) hurtSoul()
+    persistCave()
+    openResult({
+      tag: `丹炉 · ${p.name} · 炸炉`,
+      text: p.burst,
+      hint: `灵魂力 -${needSoul} · 丹火反噬灵魂力 -${backlash}${damaged ? ' · 神魂受损，灵魂力获取减半' : ''} · 材料尽损`,
+      extra: damaged ? '【神魂遭凶念侵蚀，灵魂力受损，需静养恢复】' : '',
+      bad: true
+    })
+    return
+  }
+
+  // 3) 品相判定
+  let tier = rollTier()
+  let uplifted = false
+  let spirit = false
+
+  // 4) 升灵：额外耗大量灵魂力，有风险（失败炸鼎、材料损毁）
+  if (willUplift) {
+    const chance = Math.min(0.9, 0.55 + Math.max(0, cave.void.soulRealm - 1) * 0.1)
+    if (Math.random() < chance) {
+      const idx = TIER_ORDER.indexOf(tier)
+      if (idx >= 0 && idx < TIER_ORDER.length - 1) tier = TIER_ORDER[idx + 1]
+      uplifted = true
+    } else {
+      persistCave()
+      openResult({
+        tag: `丹炉 · ${p.name} · 升灵失败 · 炸鼎`,
+        text: '神魂不济，丹火骤然反噬，丹炉轰然炸裂！',
+        hint: `额外耗灵魂力 ${p.upliftCost} · 材料尽数损毁 · 丹道熟练度不涨`,
+        bad: true
+      })
+      return
+    }
+  }
+
+  // 5) 八品起赋灵：灵魂境界达标，消耗大量灵魂力，有机会炼出带灵性的丹、触发丹雷
+  if (p.needSoul >= 1) {
+    const chance = Math.min(0.9, 0.3 + (cave.void.soulRealm - p.needSoul) * 0.15 + (uplifted ? 0.2 : 0))
+    if (Math.random() < chance) {
+      spirit = true
+      // 赋灵亦提一品相（大成封顶），灵性另给药力加成
+      const idx = TIER_ORDER.indexOf(tier)
+      if (idx >= 0 && idx < TIER_ORDER.length - 1) tier = TIER_ORDER[idx + 1]
+    }
+  }
+
+  const base = p[tier] || p.great
+  const tierName = TIER_NAME[tier] + (spirit ? ' · 带灵' : '')
+  // 品相 → 物品品质：普通/小成/大成/灵丹 → 普通/良品/上品/极品
+  const quality = pillQuality(tier, spirit)
+  const gradeIdx = PILLS.indexOf(p)
+
+  // 6) 结算：丹药入背包（修为 / 战力改由「服用」时获得，出售与自用分开）
+  //    炼丹历练本身仍给灵魂经验与丹道熟练度（品级越高给得越多）
+  const soulExpGain = 2 + p.needSoul * 4 + (tier === 'great' ? 3 : tier === 'small' ? 1 : 0)
+  cave.void.soulExp += soulExpGain
   cave.void.danExp += p.expGain
+  addPillToBag({ name: p.name, grade: p.grade, gradeIdx, quality, count: 1 })
   persistCave()
 
-  // 5) 配套弹窗提示
-  const extra = tier === 'great'
-    ? '【丹成异象】大成丹现世，虚空灵气为之汇聚。'
-    : tier === 'small'
-      ? '【丹香弥漫】丹成小成，药力远胜寻常。'
-      : ''
-  const hint = tier === 'common'
-    ? '【丹道精进】炼制丹药有所感悟，丹道熟练度上涨。'
-    : '【丹道精进】炼制丹药有所感悟，丹道熟练度上涨。'
+  // 7) 弹窗短句：丹雷 / 丹成异象 + 灵魂稳固控火
+  let extra = ''
+  if (spirit) {
+    extra = '【丹雷降世】丹药灵性已成，天降丹雷，虚空为之震颤！'
+  } else if (tier === 'great') {
+    extra = '【丹成异象】大成丹现世，虚空灵气为之汇聚。'
+  } else if (tier === 'small') {
+    extra = '【丹香弥漫】丹成小成，药力远胜寻常。'
+  }
+  const hint = '【灵魂稳固，凝神控火，药力缓缓交融】'
+    + (uplifted ? ' 升灵成功，丹药品相提升。' : ' 丹道熟练度上涨。')
 
   openResult({
     tag: `丹炉 · ${p.grade}${p.name} · ${tierName}`,
-    text: gain.text,
+    text: spirit ? `${base.text} 丹雷淬炼之下，丹中自有灵性流转，丹药已收入囊中。` : `${base.text} 丹药已收入囊中。`,
     parts: [
-      { text: `修为 +${gain.exp}` },
-      { text: `战力 +${gain.power}` },
-      { text: `丹道熟练度 +${p.expGain}` }
+      { text: `${p.grade}${p.name}×1 · ${qualityInfo(quality).name}` },
+      { text: `丹道熟练度 +${p.expGain}` },
+      { text: `灵魂经验 +${soulExpGain}` },
+      { text: `灵魂力 -${needSoul}`, bad: true }
     ],
-    hint,
+    hint: hint + ' 丹火淬炼神魂，你的灵魂得到磨砺。丹药可服用增益，亦可于坊市出售。',
     extra
   })
 }
@@ -861,13 +1366,48 @@ function craftForge() {
   }
   cave.void.stone -= FORGE_COST
   if (Math.random() < CRAFT_RATE) {
-    cave.void.zhanli += FORGE_POWER
+    // 铸器产出武器实体入包：档位随铸器熟练度提升，战力改由「装备」时获得
+    const tier = rollWeaponTier()
+    const quality = rollQuality()
+    const names = WEAPON_NAMES[tier]
+    const name = names[Math.floor(Math.random() * names.length)]
+    const w = addWeaponToBag({ name, tier, quality, count: 1 })
+    cave.void.forgeExp += 1
     persistCave()
-    openResult({ tag: '锻台 · 铸成', text: `兵器成型，锋芒内敛，战力 +${FORGE_POWER}。` })
+    const tierName = weaponTierInfo(tier).name
+    openResult({
+      tag: `锻台 · ${tierName}铸成`,
+      text: `炉火纯青，一柄${qualityInfo(quality).name}${tierName}「${name}」成型，锋芒内敛，已收入囊中。`,
+      parts: [
+        { text: `${tierName}「${name}」×1 · ${qualityInfo(quality).name}` },
+        { text: `装备战力 +${w.power}` },
+        { text: '铸器熟练度 +1' }
+      ],
+      hint: '武器可装备提升战力，亦可于坊市出售换取灵石。'
+    })
   } else {
     persistCave()
     openResult({ tag: '锻台 · 锻毁', text: '熔炼失控，矿石尽数损毁。', bad: true })
   }
+}
+
+/** 凝神养魂：耗少量灵蕴，缓慢回魂力；不涨经验、不跳境界 */
+function doMeditate() {
+  const r = meditate()
+  toast(r.msg)
+}
+
+/** 瓶颈试炼：经验满 + 材料齐，冲击下一灵魂境界 */
+function doBreakthrough() {
+  const r = trySoulBreakthrough()
+  openResult({
+    tag: r.ok ? `灵魂突破 · ${r.broke}` : `瓶颈试炼 · ${r.trial || '未成'}`,
+    text: r.msg,
+    extra: r.ok && r.broke === '灵境'
+      ? '【灵魂踏入灵境，可尝试赋予丹药灵性！】'
+      : '',
+    bad: !r.ok
+  })
 }
 </script>
 
@@ -1013,6 +1553,10 @@ function craftForge() {
   color: var(--cyan, #6fe9ff);
 }
 
+.sg-val.violet {
+  color: #c9a6ff;
+}
+
 .sg-sub {
   font-size: 10px;
   color: rgba(233, 238, 251, 0.38);
@@ -1061,6 +1605,228 @@ function craftForge() {
   font-size: 11px;
   letter-spacing: 1px;
   color: rgba(233, 238, 251, 0.4);
+}
+
+/* ---------- 灵魂力 / 灵魂感悟 ---------- */
+.soul-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.sr-label {
+  flex-shrink: 0;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #c9a6ff;
+}
+
+.sr-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(8, 9, 22, 0.7);
+  border: 1px solid rgba(184, 166, 255, 0.22);
+  overflow: hidden;
+}
+
+.sr-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8f6bd8, #d5bcff);
+  box-shadow: 0 0 10px rgba(184, 166, 255, 0.5);
+  transition: width 0.4s;
+}
+
+.soul-row.insight .sr-bar i {
+  background: linear-gradient(90deg, #6d8ad8, #a9d4ff);
+  box-shadow: 0 0 10px rgba(111, 233, 255, 0.45);
+}
+
+.sr-val {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: rgba(233, 238, 251, 0.75);
+}
+
+.soul-tip {
+  margin-top: 8px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.7;
+  color: rgba(201, 166, 255, 0.65);
+}
+
+.soul-hurt {
+  margin-top: 9px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #ff9fb4;
+  background: rgba(255, 90, 120, 0.1);
+  border: 1px solid rgba(255, 90, 120, 0.35);
+}
+
+/* ---------- 养魂材料 ---------- */
+.mat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.mat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 4px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, rgba(184, 166, 255, 0.1), rgba(8, 9, 22, 0.55));
+  border: 1px solid rgba(184, 166, 255, 0.22);
+  cursor: help;
+}
+
+.mat-item.none {
+  opacity: 0.38;
+  filter: grayscale(0.6);
+}
+
+.mi-ico {
+  font-size: 20px;
+  line-height: 1;
+  color: #d9c8ff;
+}
+
+.mi-name {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: rgba(233, 238, 251, 0.72);
+  text-align: center;
+}
+
+.mi-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c9a6ff;
+}
+
+.mat-tip {
+  margin-top: 9px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  line-height: 1.6;
+  color: rgba(233, 238, 251, 0.38);
+}
+
+/* ---------- 丹药 · 兵器囊 ---------- */
+.bag-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.bag-tab {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid var(--mist);
+  border-radius: 9px;
+  background: rgba(8, 9, 22, 0.5);
+  color: #9aa6c8;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.bag-tab em {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0.75;
+}
+.bag-tab:hover { border-color: rgba(111, 233, 255, 0.45); color: #cfe6f5; }
+.bag-tab.on {
+  border-color: rgba(232, 198, 107, 0.7);
+  color: var(--gold, #e8c66b);
+  background: rgba(232, 198, 107, 0.1);
+}
+
+.bag-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.bag-inner::-webkit-scrollbar { width: 5px; }
+.bag-inner::-webkit-scrollbar-thumb { background: rgba(111, 233, 255, 0.25); border-radius: 4px; }
+
+.bag-empty {
+  padding: 16px 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: rgba(233, 238, 251, 0.38);
+}
+
+.bag-line {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(8, 9, 22, 0.5);
+  border: 1px solid rgba(111, 233, 255, 0.12);
+}
+.bl-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.bl-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bl-name {
+  font-size: 12px;
+  color: #f0e4c4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-name i { font-style: normal; color: #8fa; font-size: 11px; }
+.bl-sub { font-size: 10px; letter-spacing: 0.5px; color: #7d89ad; }
+.bl-btn {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border: 1px solid rgba(232, 198, 107, 0.5);
+  border-radius: 999px;
+  background: rgba(232, 198, 107, 0.08);
+  color: var(--gold, #e8c66b);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.bl-btn:hover { background: rgba(232, 198, 107, 0.22); }
+.bl-btn.off { border-color: rgba(224, 140, 140, 0.5); color: #e0a0a0; background: rgba(224, 140, 140, 0.08); }
+.bl-btn.off:hover { background: rgba(224, 140, 140, 0.2); }
+
+.bag-tip {
+  margin-top: 8px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  line-height: 1.6;
+  color: rgba(233, 238, 251, 0.38);
 }
 
 /* ---------- 背包 ---------- */
@@ -1139,6 +1905,42 @@ function craftForge() {
 .work-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.work-btn.soul {
+  grid-column: 1 / -1;
+  border-color: rgba(184, 166, 255, 0.45);
+  background: linear-gradient(160deg, rgba(184, 166, 255, 0.14), rgba(8, 9, 22, 0.6));
+  color: #d9c8ff;
+}
+
+.work-btn.soul:hover:not(:disabled) {
+  border-color: rgba(184, 166, 255, 0.8);
+  box-shadow: 0 0 18px rgba(184, 166, 255, 0.25);
+}
+
+.work-btn.soul .wb-gain {
+  color: #c9a6ff;
+}
+
+.work-btn.break {
+  grid-column: 1 / -1;
+  border-color: rgba(232, 198, 107, 0.5);
+  background: linear-gradient(160deg, rgba(232, 198, 107, 0.14), rgba(8, 9, 22, 0.6));
+  color: #f2d98a;
+}
+
+.work-btn.break:hover:not(:disabled) {
+  border-color: var(--gold, #e8c66b);
+  box-shadow: 0 0 18px rgba(232, 198, 107, 0.3);
+}
+
+.work-btn.break .wb-cost {
+  color: rgba(242, 217, 138, 0.85);
+}
+
+.work-btn.break .wb-gain {
+  color: #e8c66b;
 }
 
 .wb-name {
@@ -1419,6 +2221,66 @@ function craftForge() {
   color: #8affc4;
 }
 
+.alch-head .alch-exp b.violet {
+  color: #c9a6ff;
+}
+
+.alch-soul-tip {
+  margin-top: 7px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.7;
+  color: rgba(201, 166, 255, 0.7);
+}
+
+.uplift-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(184, 166, 255, 0.25);
+  background: rgba(184, 166, 255, 0.06);
+  text-align: left;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.uplift-toggle.on {
+  border-color: rgba(232, 198, 107, 0.55);
+  background: rgba(232, 198, 107, 0.1);
+}
+
+.uplift-toggle input {
+  display: none;
+}
+
+.ut-box {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid rgba(184, 166, 255, 0.5);
+  font-size: 12px;
+  color: rgba(201, 166, 255, 0.5);
+}
+
+.uplift-toggle.on .ut-box {
+  border-color: var(--gold, #e8c66b);
+  color: var(--gold, #e8c66b);
+  box-shadow: 0 0 12px rgba(232, 198, 107, 0.35);
+}
+
+.ut-text {
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.7;
+  color: rgba(233, 238, 251, 0.72);
+}
+
 .alch-list {
   display: flex;
   flex-direction: column;
@@ -1486,6 +2348,10 @@ function craftForge() {
   font-size: 11px;
   letter-spacing: 1px;
   color: rgba(111, 233, 255, 0.75);
+}
+
+.ar-lock.weak {
+  color: #ff9fb4;
 }
 
 .ar-btn {
