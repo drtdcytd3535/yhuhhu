@@ -112,6 +112,14 @@
               <span class="bi-use">踏天传说所遗</span>
             </div>
           </div>
+          <div class="ore-grid">
+            <div v-for="o in FORGE_ORES" :key="o.key" class="ore-item" :class="{ none: !cave.void[o.key] }" :title="o.note">
+              <span class="oi-ico">{{ o.ico }}</span>
+              <span class="oi-name">{{ o.name }}</span>
+              <span class="oi-val">{{ cave.void[o.key] }}</span>
+            </div>
+          </div>
+          <p class="ore-tip">淬炼矿石 · 坊市材料铺可购</p>
         </div>
 
         <!-- 丹药 · 兵器囊（自用：服用 / 装备；出售去坊市） -->
@@ -156,18 +164,37 @@
                 {{ qualityInfo(w.quality).name }}
               </span>
               <div class="bl-info">
-                <span class="bl-name">{{ weaponTierInfo(w.tier).name }}·{{ w.name }} <i>×{{ w.count }}</i></span>
-                <span class="bl-sub">战力 +{{ w.power }} · 售价 ◈{{ weaponSellPrice(w.tier, w.quality) }}</span>
+                <span class="bl-name">
+                  {{ isEvolved(w) ? '传世至宝' : isGodWeapon(w) ? '神兵' : weaponTierInfo(w.tier).name }}·{{ w.name }}
+                  <em v-if="isGodWeapon(w)" class="bl-lv" :class="{ peak: w.level >= WEAPON_MAX_LEVEL }">{{ w.level >= WEAPON_MAX_LEVEL ? '巅峰' : w.level + '级' }}</em>
+                  <em v-if="isEvolved(w)" class="bl-lv evolved">万火</em>
+                  <i>×{{ w.count }}</i>
+                </span>
+                <span class="bl-sub">{{ w.from ? w.from + ' · ' : '' }}战力 +{{ weaponPower(w) }} · 售价 ◈{{ weaponSellPrice(w) }}</span>
               </div>
-              <button
-                v-if="!w.equipped"
-                class="bl-btn"
-                @click="bagEquip(w)"
-              >装备</button>
-              <button v-else class="bl-btn off" @click="bagUnequip">卸下</button>
+              <div class="bl-acts">
+                <button
+                  v-if="!w.equipped"
+                  class="bl-btn"
+                  @click="bagEquip(w)"
+                >装备</button>
+                <button v-else class="bl-btn off" @click="bagUnequip">卸下</button>
+                <button
+                  v-if="isGodWeapon(w)"
+                  class="bl-btn refine"
+                  :class="{ peak: w.level >= WEAPON_MAX_LEVEL }"
+                  :disabled="w.level >= WEAPON_MAX_LEVEL"
+                  @click="openRefine(w)"
+                >{{ w.level >= WEAPON_MAX_LEVEL ? '巅峰' : '淬炼' }}</button>
+                <button
+                  v-if="w.name === '玄重尺' && yihuoAll()"
+                  class="bl-btn evolve"
+                  @click="doEvolve"
+                >进化·恒古尺</button>
+              </div>
             </div>
           </div>
-          <p class="bag-tip">服用丹药或装备兵器可自用增益；换灵石请至「坊市 · 出售」页签。</p>
+          <p class="bag-tip">神兵可装备、可淬炼升级、可于坊市出售；淬炼需矿石与灵石，等级越高越易失败。</p>
         </div>
 
         <!-- 养魂 / 突破材料 -->
@@ -189,36 +216,9 @@
           <p class="mat-tip">域外养魂机缘可获 · 经验满 + 材料齐后于工坊冲击瓶颈试炼</p>
         </div>
 
-        <!-- 工坊 -->
-        <div class="vd-panel">
-          <div class="vp-head"><h3>虚空工坊</h3><span>丹道 {{ cave.void.danExp }} · 铸器 {{ cave.void.forgeExp }}</span></div>
-          <div class="work-grid">
-            <button class="work-btn" @click="openAlch">
-              <span class="wb-name">丹炉炼丹</span>
-              <span class="wb-cost">九品丹方 · 熟练度解锁</span>
-              <span class="wb-gain">成丹入囊 · 可服用可出售</span>
-            </button>
-            <button class="work-btn" :disabled="cave.void.stone < FORGE_COST" @click="craftForge">
-              <span class="wb-name">锻台铸器</span>
-              <span class="wb-cost">消耗星陨矿石 ×{{ FORGE_COST }}</span>
-              <span class="wb-gain">成器入囊 · 可装备可出售</span>
-            </button>
-            <button class="work-btn soul" :disabled="cave.void.lingyun < MEDITATE_COST" @click="doMeditate">
-              <span class="wb-name">凝神养魂</span>
-              <span class="wb-cost">耗虚空灵蕴 ×{{ MEDITATE_COST }}</span>
-              <span class="wb-gain">静心敛神 · 缓慢回魂力</span>
-            </button>
-            <button class="work-btn break" :disabled="!breakCheck.can" @click="doBreakthrough">
-              <span class="wb-name">灵魂突破</span>
-              <span class="wb-cost">{{ breakCheck.reason || (soulRealm.break ? soulRealm.break.trial : '已臻帝境') }}</span>
-              <span class="wb-gain">经验满 + 材料齐 · 冲击{{ nextSoulRealm ? nextSoulRealm.name : '更高的灵魂境界' }}</span>
-            </button>
-          </div>
-          <p class="work-tip">火候与熔炼皆有成败 · 失败则材料尽数损毁</p>
-        </div>
       </div>
 
-      <!-- ---------- 右：域外前行 ---------- -->
+      <!-- ---------- 右：域外前行 + 虚空工坊 ---------- -->
       <div class="vd-main">
         <div class="vd-panel roam-panel">
           <div class="vp-head"><h3>域外虚空</h3><span>每行一步 30 灵蕴</span></div>
@@ -234,6 +234,44 @@
           <p class="roam-tip">
             眼前星海寂静 · 境序 {{ selfIdx }}（{{ selfRealmText }}）· 传说级存在「踏天境」极少现身
           </p>
+        </div>
+
+        <!-- 工坊：炼丹 / 铸器 / 养魂 / 突破，随域外一体呈现 -->
+        <div class="vd-panel">
+          <div class="vp-head"><h3>虚空工坊</h3><span>丹道 {{ cave.void.danExp }} · 铸器 {{ cave.void.forgeExp }}</span></div>
+          <div class="work-grid">
+            <button class="work-btn" @click="openAlch">
+              <span class="wb-name">丹炉炼丹</span>
+              <span class="wb-cost">九品丹方 · 熟练度解锁</span>
+              <span class="wb-gain">成丹入囊 · 可服用可出售</span>
+            </button>
+            <button class="work-btn" :disabled="cave.void.stone < FORGE_COST" @click="craftForge">
+              <span class="wb-name">锻台铸器</span>
+              <span class="wb-cost">消耗星陨矿石 ×{{ FORGE_COST }}</span>
+              <span class="wb-gain">随机神兵 · 可装备可淬炼可出售</span>
+            </button>
+            <button class="work-btn soul" :disabled="cave.void.lingyun < MEDITATE_COST" @click="doMeditate">
+              <span class="wb-name">凝神养魂</span>
+              <span class="wb-cost">耗虚空灵蕴 ×{{ MEDITATE_COST }}</span>
+              <span class="wb-gain">静心敛神 · 缓慢回魂力</span>
+            </button>
+            <button class="work-btn break" :disabled="!breakCheck.can" @click="doBreakthrough">
+              <span class="wb-name">灵魂突破</span>
+              <span class="wb-cost">{{ breakCheck.reason || (soulRealm.break ? soulRealm.break.trial : '已臻帝境') }}</span>
+              <span class="wb-gain">经验满 + 材料齐 · 冲击{{ nextSoulRealm ? nextSoulRealm.name : '更高的灵魂境界' }}</span>
+            </button>
+          </div>
+          <!-- 异火图鉴入口 -->
+          <button class="yihuo-entry" :class="{ full: yihuoAll() }" @click="openYihuoBook">
+            <span class="ye-flame">🔥</span>
+            <span class="ye-main">
+              <span class="ye-name">异火图鉴 · 万火之册</span>
+              <span class="ye-progress">已收 {{ yihuoCount() }} / {{ YIHUO.length }} · 炼丹 +{{ Math.round(yihuoBonus() * 100) }}% / 锻造 +{{ Math.round(yihuoBonus() * 100) }}%</span>
+              <span class="ye-bar"><i :style="{ width: yihuoPct + '%' }"></i></span>
+            </span>
+            <span class="ye-go">{{ yihuoAll() ? '万火归一' : '查看' }} ›</span>
+          </button>
+          <p class="work-tip">火候与熔炼皆有成败 · 失败则材料尽数损毁 · 异火加持丹火锻火</p>
         </div>
       </div>
     </div>
@@ -259,9 +297,11 @@
               v-for="(o, i) in enc.options"
               :key="i"
               class="enc-btn"
+              :class="{ 'fire-btn': o.kind === 'yihuo' }"
               @click="chooseOption(i)"
             >
               {{ o.label }}
+              <em v-if="o.kind === 'yihuo'" class="enc-btn-sub">灵魂力 -{{ o.soulCost }} · 收服率 {{ Math.round(o.chance * 100) }}%</em>
             </button>
             <button class="enc-btn leave" @click="closeEnc">收束心神 · 离去</button>
           </div>
@@ -292,11 +332,22 @@
       <div v-if="alch.open" class="vd-mask" @click.self="closeAlch">
         <div class="vd-modal alch-modal">
           <div class="alch-head">
-            <p class="enc-tag">【丹炉 · 丹道十品】</p>
-            <p class="alch-exp">
-              丹道熟练度 <b>{{ cave.void.danExp }}</b> · 灵魂境界 <b class="violet">{{ soulRealm.name }}</b> · 灵魂力 <b class="violet">{{ cave.void.soulPower }}/{{ soulPowerMax() }}</b>
-            </p>
-            <p class="alch-soul-tip">灵魂境界决定炼丹上限 · 凡境一至七品 / 灵境八品赋灵 / 天境九品 / 帝境帝品</p>
+            <h3 class="alch-title">丹炉 <span class="at-dot">·</span> 丹道十品</h3>
+            <div class="alch-stats">
+              <div class="as-item">
+                <span class="as-label">丹道熟练度</span>
+                <span class="as-value">{{ cave.void.danExp }}</span>
+              </div>
+              <div class="as-item">
+                <span class="as-label">灵魂境界</span>
+                <span class="as-value violet">{{ soulRealm.name }}</span>
+              </div>
+              <div class="as-item">
+                <span class="as-label">灵魂力</span>
+                <span class="as-value violet">{{ cave.void.soulPower }} / {{ soulPowerMax() }}</span>
+                <span class="as-bar"><i :style="{ width: soulPowerPct + '%' }"></i></span>
+              </div>
+            </div>
             <label class="uplift-toggle" :class="{ on: uplift }">
               <input type="checkbox" v-model="uplift" />
               <span class="ut-box">✦</span>
@@ -308,30 +359,181 @@
               v-for="p in PILLS"
               :key="p.grade"
               class="alch-row"
-              :class="{ locked: !pillUnlocked(p) || !pillSoulUnlocked(p), poor: pillUsable(p) && (!pillAfford(p) || !pillSoulAfford(p)) }"
+              :class="[pillState(p), gradeTone(p), { high: isHighGrade(p) }]"
             >
               <div class="ar-line1">
                 <span class="ar-grade">{{ p.grade }}</span>
                 <span class="ar-name">{{ p.name }}</span>
-                <span class="ar-rate">成丹 {{ Math.round(p.rate * 100) }}%</span>
+                <span class="ar-rate">成丹率 {{ Math.round(bonusRate(p.rate) * 100) }}%<em v-if="yihuoBonus() > 0" class="ar-firebonus"> +火</em></span>
               </div>
               <div class="ar-line2">
-                <span>需熟练 {{ p.needExp }}</span>
-                <span>需灵魂 {{ SOUL_REALMS[p.needSoul].name }}</span>
-                <span>耗 {{ costText(p) }}</span>
+                <span v-for="(c, i) in costParts(p)" :key="i" class="ar-cost">{{ c }}</span>
               </div>
               <div class="ar-line3">
-                <span v-if="!pillSoulUnlocked(p)" class="ar-lock">灵魂未至{{ SOUL_REALMS[p.needSoul].name }} · 不可开鼎</span>
-                <span v-else-if="!pillUnlocked(p)" class="ar-lock">丹道未精 · 需熟练度 {{ p.needExp }}</span>
-                <span v-else-if="!pillSoulAfford(p)" class="ar-lock weak">【灵魂力不足，难以控火，无法开鼎炼丹】</span>
-                <button v-else class="ar-btn" :disabled="!pillAfford(p)" @click="refine(p)">
-                  {{ pillAfford(p) ? (uplift ? '升灵起火 · 炼丹' : '起火炼丹') : '材料不足' }}
-                </button>
+                <button
+                  class="ar-btn"
+                  :class="pillState(p)"
+                  :disabled="pillState(p) !== 'ready'"
+                  @click="refine(p)"
+                >{{ pillBtnText(p) }}</button>
               </div>
             </div>
           </div>
-          <p class="alch-tip">成丹有普通 / 小成 / 大成之分 · 八品起需灵境，可赋灵引丹雷 · 升灵有炸鼎风险 · 失败则材料尽损</p>
+          <p class="alch-soul-tip">灵魂境界决定炼丹上限 · 凡境一至七品 / 灵境八品赋灵 / 天境九品 / 帝境帝品</p>
+          <p class="alch-tip">成丹有普通 / 小成 / 大成之分 · 升灵有炸鼎风险 · 失败则材料尽损</p>
           <button class="res-btn" @click="closeAlch">收 炉</button>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 神兵淬炼弹窗 ================= -->
+    <transition name="fade">
+      <div v-if="forge.open" class="vd-mask" @click.self="closeForge">
+        <div class="vd-modal forge-modal">
+          <div class="forge-head">
+            <h3 class="forge-title">锻台 <span class="at-dot">·</span> 神兵淬炼</h3>
+            <p class="forge-sub">铸出即 0 级 · 淬炼升级涨战力涨售价 · 满 5 级为巅峰</p>
+          </div>
+
+          <template v-if="forgeTarget">
+            <!-- 神兵概览 -->
+            <div class="forge-weapon">
+              <div class="fw-badge" :style="{ color: qualityInfo(forgeTarget.quality).color, borderColor: qualityInfo(forgeTarget.quality).color }">
+                {{ qualityInfo(forgeTarget.quality).name }}
+              </div>
+              <div class="fw-main">
+                <span class="fw-name">{{ forgeTarget.name }}</span>
+                <span class="fw-from">{{ forgeTarget.from }} · {{ forgeTarget.level }}级</span>
+              </div>
+            </div>
+
+            <!-- 满级巅峰 -->
+            <div v-if="forgeIsPeak" class="forge-peak">
+              <p class="fp-mark">巅 峰</p>
+              <p class="fp-text">【{{ forgeTarget.name }}】已至巅峰之境，威能圆满，不可再淬炼。</p>
+              <button class="forge-btn" @click="closeForge">收 手</button>
+            </div>
+
+            <template v-else>
+              <!-- 升级前后对比 -->
+              <div class="forge-compare">
+                <div class="fc-col">
+                  <span class="fc-label">当前 {{ forgeTarget.level }} 级</span>
+                  <span class="fc-power">战力 +{{ weaponPower(forgeTarget) }}</span>
+                  <span class="fc-price">售价 ◈{{ weaponSellPrice(forgeTarget) }}</span>
+                </div>
+                <span class="fc-arrow">⟶</span>
+                <div class="fc-col next">
+                  <span class="fc-label">升至 {{ forgeTarget.level + 1 }} 级</span>
+                  <span class="fc-power">战力 {{ forgeBaseNextPower }}↑</span>
+                  <span class="fc-price">售价 ◈{{ forgeBaseNextPrice }}</span>
+                </div>
+              </div>
+
+              <!-- 成功率 -->
+              <div class="forge-rate">
+                <span class="fr-label">淬炼成功率</span>
+                <span class="fr-val">{{ Math.round(forgeRate * 100) }}%</span>
+                <span class="fr-bar"><i :style="{ width: (forgeRate * 100) + '%' }"></i></span>
+              </div>
+
+              <!-- 消耗 -->
+              <div v-if="forgeCost" class="forge-cost">
+                <span class="fcost-title">淬炼消耗</span>
+                <div class="fcost-row">
+                  <span class="fcost-item" :class="{ lack: (cave.void[forgeCost.ore] || 0) < forgeCost.count }">
+                    {{ forgeOreName(forgeCost.ore) }} ×{{ forgeCost.count }} <em>（持 {{ cave.void[forgeCost.ore] || 0 }}）</em>
+                  </span>
+                  <span class="fcost-item" :class="{ lack: cave.stones < forgeCost.stones }">
+                    灵石 ◈{{ forgeCost.stones }} <em>（持 {{ cave.stones }}）</em>
+                  </span>
+                </div>
+                <p class="fcost-note">失败则灵石折半扣除、矿石尽数消散，等级不变 · 品质「{{ qualityInfo(forgeTarget.quality).name }}」永久保留</p>
+              </div>
+
+              <button
+                class="forge-btn"
+                :class="{ disabled: !forgeCanAfford }"
+                :disabled="!forgeCanAfford"
+                @click="doRefine"
+              >{{ forgeCanAfford ? '开 炉 淬 炼' : '材料 / 灵石不足' }}</button>
+            </template>
+          </template>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 异火图鉴弹窗 ================= -->
+    <transition name="fade">
+      <div v-if="yihuoBook.open" class="vd-mask" @click.self="closeYihuoBook">
+        <div class="vd-modal yihuo-modal">
+          <div class="yh-head">
+            <h3 class="yh-title"><span class="yh-fire">🔥</span> 异火图鉴 <span class="yh-sub">· 斗破异火榜</span></h3>
+            <p class="yh-count">已收 <b>{{ yihuoCount() }}</b> / {{ YIHUO.length }} <span class="yh-pct">{{ yihuoPct }}%</span></p>
+            <span class="yh-bar"><i :style="{ width: yihuoPct + '%' }"></i></span>
+            <p class="yh-bonus">当前异火加持 · 炼丹 <b>+{{ Math.round(yihuoBonus() * 100) }}%</b> / 锻造 <b>+{{ Math.round(yihuoBonus() * 100) }}%</b><em>（封顶 {{ Math.round(SUCCESS_CAP * 100) }}%）</em></p>
+          </div>
+
+          <div class="yh-grid">
+            <div
+              v-for="f in YIHUO"
+              :key="f.rank"
+              class="yh-card"
+              :class="[ 'tier-' + f.tier, { owned: bookHas(f.rank), locked: f.rank === 1 && !diyanReady() } ]"
+            >
+              <template v-if="bookHas(f.rank)">
+                <span class="yhc-rank">第 {{ f.rank }}</span>
+                <span class="yhc-ico">{{ f.ico }}</span>
+                <span class="yhc-name">{{ f.name }}</span>
+                <span class="yhc-color">{{ f.color }}</span>
+                <span class="yhc-desc">{{ f.desc }}</span>
+                <span class="yhc-bonus">丹/锻 +{{ Math.round(yihuoBonusOfLocal(f.rank) * 100) }}%</span>
+                <span class="yhc-ok">已入火库 · 温养丹火锻火</span>
+              </template>
+              <template v-else-if="f.rank === 1 && !diyanReady()">
+                <span class="yhc-rank">第 1</span>
+                <span class="yhc-ico lock">锁</span>
+                <span class="yhc-name">帝炎</span>
+                <span class="yhc-locked-tip">帝炎待凝 · 需先集齐其余二十二种异火</span>
+              </template>
+              <template v-else>
+                <span class="yhc-rank">第 {{ f.rank }} ?</span>
+                <span class="yhc-ico unknown">?</span>
+                <span class="yhc-name unknown">未知异火</span>
+                <span class="yhc-desc">异火尚存于天地，有待机缘。</span>
+              </template>
+            </div>
+          </div>
+
+          <div class="yh-evolve">
+            <template v-if="yihuoAll()">
+              <p class="yhe-ready">二十三朵异火已齐 · 玄重尺可蜕为「异火恒古尺」</p>
+              <button class="yhe-btn" :disabled="!xuanzhiItems.length" @click="doEvolve">
+                {{ xuanzhiItems.length ? '引万火 · 进化恒古尺' : '背包中须持有玄重尺' }}
+              </button>
+            </template>
+            <template v-else-if="hasEvolved">
+              <p class="yhe-ready">异火恒古尺已至圆满，无需再淬。</p>
+            </template>
+            <template v-else>
+              <p class="yhe-lack">异火尚未聚齐，玄重尺无法蜕化，还差 {{ YIHUO.length - yihuoCount() }} 种异火。</p>
+            </template>
+          </div>
+          <button class="res-btn" @click="closeYihuoBook">合 上册 页</button>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 全屏异火特效 ================= -->
+    <transition name="fxfade">
+      <div v-if="fireFx.show" class="yh-fx" :class="'fx-' + fireFx.kind" aria-hidden="true">
+        <div class="yhfx-flames"></div>
+        <div class="yhfx-glow"></div>
+        <div class="yhfx-content">
+          <span class="yhfx-seal">{{ fireFx.lines[0] }}</span>
+          <p class="yhfx-title">{{ fireFx.title }}</p>
+          <p class="yhfx-sub">{{ fireFx.sub }}</p>
+          <span class="yhfx-seal">{{ fireFx.lines[1] }}</span>
         </div>
       </div>
     </transition>
@@ -366,13 +568,38 @@ import {
   persistCave,
   addVoidExp,
   QUALITIES,
-  WEAPON_TIERS,
+  GOD_WEAPONS,
+  WEAPON_MAX_LEVEL,
+  FORGE_RATES,
+  FORGE_COSTS,
+  FORGE_ORES,
+  forgeOreName,
+  godWeaponInfo,
+  isGodWeapon,
+  // 异火系统
+  YIHUO,
+  YIHUO_TIER_BONUS,
+  SUCCESS_CAP,
+  yihuoInfo,
+  yihuoCount,
+  yihuoCountExceptDiyan,
+  hasYihuo,
+  diyanReady,
+  yihuoBonus,
+  yihuoAll,
+  bonusRate,
+  gainYihuo,
+  EVOLVED_NAME,
+  isEvolved,
+  evolveWeapon,
   addPillToBag,
   addWeaponToBag,
   pillSellPrice,
   weaponSellPrice,
+  weaponPower,
   qualityInfo,
   weaponTierInfo,
+  refineWeapon,
   usePill,
   equipWeapon,
   unequipWeapon
@@ -399,6 +626,8 @@ const ROAM_SOUL_RATE = 0.18
 const KILL_SOUL_RATE = 0.45
 /** 每次域外前行撞见养魂机缘的概率 */
 const SOUL_CHANCE = 0.28
+/** 每次域外前行撞见「异火现世」的概率（集齐后不再触发） */
+const YIHUO_CHANCE = 0.07
 
 /* ==================== 丹道九品配方表 ====================
  * needExp 熟练度门槛 / rate 基础成丹率 / cost 材料 / expGain 熟练度奖励
@@ -515,22 +744,6 @@ function pillQuality(tier, spirit) {
   return ({ common: 'common', small: 'good', great: 'fine' })[tier] || 'common'
 }
 
-/** 铸器产出武器名（按档位取一组） */
-const WEAPON_NAMES = {
-  normal: ['铁剑', '青铜刀', '梨花枪', '柳叶匕'],
-  fali: ['玄铁重剑', '青锋法剑', '赤炎刀', '寒月枪'],
-  lingqi: ['灵霄剑', '万钧锤', '碧落弓', '游龙枪'],
-  fabao: ['诛仙剑', '太虚轮', '太极图', '山河鼎']
-}
-/** 铸器档位：随铸器熟练度提升，高档概率增大 */
-function rollWeaponTier() {
-  const e = cave.void.forgeExp
-  const r = Math.random()
-  if (e < 10) return 'normal'
-  if (e < 30) return r < 0.7 ? 'normal' : 'fali'
-  if (e < 60) return r < 0.25 ? 'normal' : r < 0.75 ? 'fali' : 'lingqi'
-  return r < 0.1 ? 'fali' : r < 0.6 ? 'lingqi' : 'fabao'
-}
 /** 铸器品质：随熟练度略微提升高品质概率 */
 function rollQuality() {
   const r = Math.random()
@@ -1005,6 +1218,11 @@ const res = reactive({ open: false, tag: '', text: '', parts: [], hint: '', extr
 const alch = reactive({ open: false })
 /** 是否在炼丹时尝试升灵（额外耗灵魂力，有炸鼎风险） */
 const uplift = ref(false)
+/** 灵魂力进度百分比（用于顶部细进度条） */
+const soulPowerPct = computed(() => {
+  const max = soulPowerMax()
+  return max > 0 ? Math.min(100, Math.max(0, (cave.void.soulPower / max) * 100)) : 0
+})
 
 function openAlch() { alch.open = true }
 function closeAlch() { alch.open = false }
@@ -1015,24 +1233,53 @@ function pillUnlocked(p) { return cave.void.danExp >= p.needExp }
 function pillSoulUnlocked(p) { return cave.void.soulRealm >= p.needSoul }
 /** 开鼎灵魂力是否足够 */
 function pillSoulAfford(p) { return cave.void.soulPower >= p.soulCost }
-/** 门槛全过（熟练度 + 灵魂境界） */
-function pillUsable(p) { return pillUnlocked(p) && pillSoulUnlocked(p) }
 /** 材料是否充足 */
 function pillAfford(p) {
   return cave.void.herb >= (p.cost.herb || 0)
     && cave.void.benyuanSui >= (p.cost.benyuanSui || 0)
     && cave.void.tatianSui >= (p.cost.tatianSui || 0)
 }
-/** 材料 + 灵魂力消耗文案 */
-function costText(p) {
+/** 消耗拆成一行短标签 */
+function costParts(p) {
   const parts = []
   if (p.cost.herb) parts.push(`灵草×${p.cost.herb}`)
   if (p.cost.benyuanSui) parts.push(`本源碎料×${p.cost.benyuanSui}`)
   if (p.cost.tatianSui) parts.push(`踏天道痕×${p.cost.tatianSui}`)
   parts.push(`灵魂力×${p.soulCost}`)
-  if (uplift.value) parts.push(`升灵再耗×${p.upliftCost}`)
-  return parts.join(' · ')
+  if (uplift.value) parts.push(`升灵×${p.upliftCost}`)
+  return parts
 }
+
+/** 卡片状态：ready 可炼 / locked 未解锁（熟练度或境界不够）/ poor 材料或灵魂力不足 */
+function pillState(p) {
+  if (!pillUnlocked(p) || !pillSoulUnlocked(p)) return 'locked'
+  if (!pillAfford(p) || !pillSoulAfford(p)) return 'poor'
+  return 'ready'
+}
+
+/** 按钮文案：可炼显示起火，未解锁写明缺口，材料/灵魂力不足置灰提示 */
+function pillBtnText(p) {
+  const st = pillState(p)
+  if (st === 'locked') {
+    if (!pillSoulUnlocked(p)) return `未解锁·需${SOUL_REALMS[p.needSoul].name}`
+    return `未解锁·需熟练度 ${p.needExp}`
+  }
+  if (st === 'poor') {
+    if (!pillSoulAfford(p)) return '灵魂力不足'
+    return '材料不足'
+  }
+  return uplift.value ? '升灵起火 · 炼丹' : '起火炼丹'
+}
+
+/** 品级色阶：白 → 青 → 紫 → 金 */
+function gradeTone(p) {
+  if (p.needExp < 50) return 'tone-white'
+  if (p.needExp < 150) return 'tone-cyan'
+  if (p.needExp < 330) return 'tone-violet'
+  return 'tone-gold'
+}
+/** 七品及以上（门槛 330+）加一层淡紫光效 */
+function isHighGrade(p) { return p.needExp >= 330 }
 /** 成丹后掷品相 */
 function rollTier() {
   const r = Math.random()
@@ -1068,6 +1315,31 @@ function roam() {
   }
   cave.void.lingyun -= ROAM_COST
   persistCave()
+
+  // 异火现世：约 7% 概率；从未收录且非帝炎的异火中抽，高排名更低概率
+  if (!yihuoAll() && Math.random() < YIHUO_CHANCE) {
+    const pool = YIHUO.filter((f) => f.rank !== 1 && !hasYihuo(f.rank))
+    if (pool.length) {
+      const weights = pool.map((f) => 25 - f.rank)
+      const total = weights.reduce((a, b) => a + b, 0)
+      let r = Math.random() * total
+      let pickedRank = pool[pool.length - 1].rank
+      for (let i = 0; i < pool.length; i++) {
+        r -= weights[i]
+        if (r <= 0) { pickedRank = pool[i].rank; break }
+      }
+      const ev = FIRE_EVENT.build(pickedRank)
+      enc.open = true
+      enc.encounter = ev
+      enc.kindName = `异火现世 · 异火榜第${pickedRank}`
+      enc.metName = ev.name
+      enc.metType = 'yihuo'
+      enc.enemy = 0
+      enc.text = ev.text
+      enc.options = ev.options
+      return
+    }
+  }
 
   // 养魂机缘：约 28% 概率撞见养魂奇物 / 残魂 / 奇遇（灵魂经验主要来源）
   if (Math.random() < SOUL_CHANCE) {
@@ -1131,6 +1403,12 @@ function chooseOption(i) {
 
   if (isFight) cave.void.killActions++
   else if (o.kind === 'dao') cave.void.daoActions++
+
+  /* 异火现世：尝试收服（耗灵魂力判定）/ 不敢强收（按 fx 结算） */
+  if (o.kind === 'yihuo') {
+    tryCaptureFire(o)
+    return
+  }
 
   /* 养魂机缘：结算 fx（含灵魂经验 / 材料），并按 risk 判定是否神魂受创 */
   if (o.kind === 'soul') {
@@ -1267,8 +1545,9 @@ function refine(p) {
   cave.void.tatianSui -= (p.cost.tatianSui || 0)
   cave.void.soulPower = Math.max(0, cave.void.soulPower - needSoul)
 
-  // 2) 成丹率判定：炸炉则丹火反噬，扣灵魂力，严重时神魂受损
-  if (Math.random() >= p.rate) {
+  // 2) 成丹率判定（叠加异火加成，封顶 95%）：炸炉则丹火反噬，扣灵魂力，严重时神魂受损
+  const refineRate = bonusRate(p.rate)
+  if (Math.random() >= refineRate) {
     const backlash = 3 + p.needSoul * 4 + Math.floor(Math.random() * 4)
     cave.void.soulPower = Math.max(0, cave.void.soulPower - backlash)
     const damaged = Math.random() < 0.2 + p.needSoul * 0.12
@@ -1331,6 +1610,8 @@ function refine(p) {
   cave.void.soulExp += soulExpGain
   cave.void.danExp += p.expGain
   addPillToBag({ name: p.name, grade: p.grade, gradeIdx, quality, count: 1 })
+  // 炼丹回火：极小概率在丹火中凝出一缕异火本源
+  const rebirth = tryFireRebirth(0.05)
   persistCave()
 
   // 7) 弹窗短句：丹雷 / 丹成异象 + 灵魂稳固控火
@@ -1344,16 +1625,19 @@ function refine(p) {
   }
   const hint = '【灵魂稳固，凝神控火，药力缓缓交融】'
     + (uplifted ? ' 升灵成功，丹药品相提升。' : ' 丹道熟练度上涨。')
-
+  const pillParts = [
+    { text: `${p.grade}${p.name}×1 · ${qualityInfo(quality).name}` },
+    { text: `丹道熟练度 +${p.expGain}` },
+    { text: `灵魂经验 +${soulExpGain}` },
+    { text: `灵魂力 -${needSoul}`, bad: true }
+  ]
+  if (rebirth && rebirth.ok) {
+    pillParts.push({ text: `【丹火回火】异火榜第${rebirth.rank}・${rebirth.name}现于丹炉` })
+  }
   openResult({
     tag: `丹炉 · ${p.grade}${p.name} · ${tierName}`,
     text: spirit ? `${base.text} 丹雷淬炼之下，丹中自有灵性流转，丹药已收入囊中。` : `${base.text} 丹药已收入囊中。`,
-    parts: [
-      { text: `${p.grade}${p.name}×1 · ${qualityInfo(quality).name}` },
-      { text: `丹道熟练度 +${p.expGain}` },
-      { text: `灵魂经验 +${soulExpGain}` },
-      { text: `灵魂力 -${needSoul}`, bad: true }
-    ],
+    parts: pillParts,
     hint: hint + ' 丹火淬炼神魂，你的灵魂得到磨砺。丹药可服用增益，亦可于坊市出售。',
     extra
   })
@@ -1365,30 +1649,254 @@ function craftForge() {
     return
   }
   cave.void.stone -= FORGE_COST
-  if (Math.random() < CRAFT_RATE) {
-    // 铸器产出武器实体入包：档位随铸器熟练度提升，战力改由「装备」时获得
-    const tier = rollWeaponTier()
+  if (Math.random() < bonusRate(CRAFT_RATE)) {
+    // 随机产出 12 把主角神兵之一，默认 0 级 + 随机品质，可装备/淬炼/出售
+    const god = GOD_WEAPONS[Math.floor(Math.random() * GOD_WEAPONS.length)]
     const quality = rollQuality()
-    const names = WEAPON_NAMES[tier]
-    const name = names[Math.floor(Math.random() * names.length)]
-    const w = addWeaponToBag({ name, tier, quality, count: 1 })
+    const w = addWeaponToBag({ name: god.name, from: god.from, tier: god.tier, quality, level: 0, count: 1 })
     cave.void.forgeExp += 1
+    // 锻造回火：小概率凝出异火本源
+    const rebirth = tryFireRebirth(0.06)
     persistCave()
-    const tierName = weaponTierInfo(tier).name
+    const parts = [
+      { text: `神兵「${god.name}」×1 · ${qualityInfo(quality).name} · 0级` },
+      { text: `${god.from} · 装备战力 +${weaponPower(w)}` },
+      { text: '铸器熟练度 +1' }
+    ]
+    if (rebirth && rebirth.ok) {
+      parts.push({ text: `【火中回火】异火榜第${rebirth.rank}・${rebirth.name}现于锻火`, bad: false })
+    }
     openResult({
-      tag: `锻台 · ${tierName}铸成`,
-      text: `炉火纯青，一柄${qualityInfo(quality).name}${tierName}「${name}」成型，锋芒内敛，已收入囊中。`,
-      parts: [
-        { text: `${tierName}「${name}」×1 · ${qualityInfo(quality).name}` },
-        { text: `装备战力 +${w.power}` },
-        { text: '铸器熟练度 +1' }
-      ],
-      hint: '武器可装备提升战力，亦可于坊市出售换取灵石。'
+      tag: `锻台 · 神兵铸成`,
+      text: `炉火纯青，一柄${qualityInfo(quality).name}神兵「${god.name}」成型，锋芒内敛，已收入囊中。`,
+      parts,
+      hint: '神兵可装备提升战力，可淬炼升级涨战力涨售价，亦可于坊市出售换取灵石。'
     })
   } else {
     persistCave()
     openResult({ tag: '锻台 · 锻毁', text: '熔炼失控，矿石尽数损毁。', bad: true })
   }
+}
+
+/* ==================== 神兵淬炼弹窗 ==================== */
+const forge = reactive({ open: false, id: '', name: '', level: 0, quality: 'common', tier: 'mid', from: '' })
+/** 当前淬炼目标对象（响应式取最新，避免堆叠数量变化后引用失效） */
+const forgeTarget = computed(() => cave.void.bagWeapons.find((x) => x.id === forge.id) || null)
+/** 当前等级的淬炼成功率（0→1 … 4→5）；满级为 100（仅展示用） */
+const forgeRate = computed(() =>
+  forgeTarget.value && forgeTarget.value.level < WEAPON_MAX_LEVEL
+    ? FORGE_RATES[forgeTarget.value.level]
+    : 1
+)
+/** 当前等级的升级消耗 */
+const forgeCost = computed(() => {
+  const t = forgeTarget.value
+  if (!t || t.level >= WEAPON_MAX_LEVEL) return null
+  const table = FORGE_COSTS[t.tier]
+  return table ? table[t.level] : null
+})
+/** 下一级预览对象（复用售价/战力函数的口径） */
+const forgeNextStub = computed(() => {
+  const t = forgeTarget.value
+  if (!t || t.level >= WEAPON_MAX_LEVEL) return null
+  return { name: t.name, from: t.from, tier: t.tier, quality: t.quality, level: t.level + 1 }
+})
+/** 升至下一级后的战力预览 */
+const forgeBaseNextPower = computed(() => forgeNextStub.value ? weaponPower(forgeNextStub.value) : 0)
+/** 升至下一级后的售价预览 */
+const forgeBaseNextPrice = computed(() => forgeNextStub.value ? weaponSellPrice(forgeNextStub.value) : 0)
+/** 是否满级 */
+const forgeIsPeak = computed(() => !!forgeTarget.value && forgeTarget.value.level >= WEAPON_MAX_LEVEL)
+/** 材料/灵石是否充足 */
+const forgeCanAfford = computed(() => {
+  const c = forgeCost.value
+  if (!c) return false
+  return (cave.void[c.ore] || 0) >= c.count && cave.stones >= c.stones
+})
+
+function openRefine(w) {
+  forge.open = true
+  forge.id = w.id
+  forge.name = w.name
+  forge.level = w.level
+  forge.quality = w.quality
+  forge.tier = w.tier
+  forge.from = w.from
+}
+function closeForge() { forge.open = false }
+
+/** 执行淬炼：结果走通用文案弹窗 */
+function doRefine() {
+  const t = forgeTarget.value
+  if (!t) { toast('此物不在囊中'); closeForge(); return }
+  const r = refineWeapon(t.id)
+  if (r.full) {
+    // 满级提示（按钮通常已禁用，作兜底）
+    openResult({ tag: '淬炼 · 巅峰', text: r.msg, hint: '此神兵威能已满，无需再淬。' })
+    closeForge()
+    return
+  }
+  if (!r.ok) {
+    toast(r.msg)
+    return
+  }
+  if (r.success) {
+    openResult({
+      tag: `淬炼成功 · ${r.name} · ${r.level}级`,
+      text: r.msg,
+      parts: [
+        { text: `战力 +${r.powerAfter - r.powerBefore} · 现值 ${r.powerAfter}` },
+        { text: `售价 ◈${r.priceBefore} → ◈${r.priceAfter}` },
+        { text: `${r.oreCost.name}×${r.oreCost.count} · 灵石 -◈${r.stonesCost}`, bad: true }
+      ],
+      hint: `淬炼成功率 ${Math.round(r.rate * 100)}% · 品质「${qualityInfo(forge.quality).name}」保留。`
+    })
+  } else {
+    openResult({
+      tag: `淬炼失败 · ${r.name} · ${r.level}级`,
+      text: r.msg,
+      parts: [
+        { text: `${r.oreCost.name}×${r.oreCost.count} 尽数消散`, bad: true },
+        { text: `灵石 -◈${r.lost}（折半）`, bad: true },
+        { text: '等级未变 · 战力与售价不变' }
+      ],
+      hint: `本淬炼成功率 ${Math.round(r.rate * 100)}%。再备材料，可再试一次。`,
+      bad: true
+    })
+  }
+  closeForge()
+}
+
+/* ==================== 异火系统（图鉴 / 收服 / 回火 / 进化 / 特效） ==================== */
+/** 全屏异火特效：kind = diyan 帝炎凝练 / evolve 恒古尺现世 */
+const fireFx = reactive({ show: false, kind: '', title: '', sub: '', lines: [] })
+let fireFxTimer = null
+function triggerFireFx(kind) {
+  if (kind === 'diyan') {
+    fireFx.kind = 'diyan'
+    fireFx.title = '帝 炎 降 世'
+    fireFx.sub = '二十二火归一 · 万火俯首'
+    fireFx.lines = ['异火之祖', '焚天灭地']
+  } else {
+    fireFx.kind = 'evolve'
+    fireFx.title = '异火恒古尺 · 现世'
+    fireFx.sub = '二十三火归尺 · 传世至宝'
+    fireFx.lines = ['尺藏万火', '杀伐相随']
+  }
+  fireFx.show = true
+  clearTimeout(fireFxTimer)
+  fireFxTimer = setTimeout(() => (fireFx.show = false), 3000)
+}
+
+/** 火中回火：成功炼制/铸器时，小概率凝出一缕异火本源；高排名概率更低 */
+function tryFireRebirth(baseChance) {
+  // 已集齐则不再回火
+  if (yihuoAll()) return null
+  if (Math.random() >= baseChance) return null
+  // 未收录、非帝炎的异火中按权重抽（排名越靠后权重越高）
+  const pool = YIHUO.filter((f) => f.rank !== 1 && !hasYihuo(f.rank))
+  if (!pool.length) return null
+  const weights = pool.map((f) => 25 - f.rank)
+  const total = weights.reduce((a, b) => a + b, 0)
+  let r = Math.random() * total
+  let picked = pool[pool.length - 1]
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i]
+    if (r <= 0) { picked = pool[i]; break }
+  }
+  const g = gainYihuo(picked.rank)
+  if (g.diyan) triggerFireFx('diyan')
+  return g
+}
+
+/** 遭遇「异火现世」：把可收服目标暂存，走 enc 事件分支 */
+const FIRE_EVENT = {
+  kindName: '异火现世',
+  build(rank) {
+    const f = yihuoInfo(rank)
+    return {
+      name: f.name, rank, text: `虚空深处一缕异火摇曳，天地灵气向它汇聚——正是异火榜第 ${rank} ・${f.name}（${f.color}）。可强压神魂尝试收服。`,
+      options: [
+        { label: '尝试收服', kind: 'yihuo', rank, soulCost: 10 + rank, chance: Math.max(0.25, 0.85 - rank * 0.025),
+          text: `你凝神逼出灵魂力，向那缕${f.name}探手抓去……` },
+        { label: '不敢强收', kind: 'leave', text: '异火威压太过恐怖，你记下方位，暂时退去。', fx: {} }
+      ]
+    }
+  }
+}
+
+/** 收服异火：耗灵魂力判定；成功入库（可能凝练帝炎），失败灵魂力小损 */
+function tryCaptureFire(o) {
+  const f = yihuoInfo(o.rank)
+  const cost = o.soulCost
+  if (cave.void.soulPower < cost) {
+    openResult({ tag: '收服异火', text: `灵魂力不足（需 ${cost}），难以靠近${f.name}。`, bad: true })
+    closeEnc()
+    return
+  }
+  cave.void.soulPower -= cost
+  if (Math.random() < o.chance) {
+    const g = gainYihuo(o.rank)
+    persistCave()
+    if (g.diyan) {
+      triggerFireFx('diyan')
+      openResult({ tag: '异火收服 · 帝炎凝练', text: '二十二火归一，帝炎自火库中升腾，万火俯首！',
+        hint: `灵魂力 -${cost} · 帝炎加成：炼丹 +10%、锻造 +10%`, extra: '【全屏异火特效已触发】' })
+    } else {
+      openResult({ tag: `异火收服 · 第${o.rank}`, text: g.msg,
+        hint: `灵魂力 -${cost} · 当前异火加持：炼丹 +${Math.round(yihuoBonus() * 100)}%、锻造 +${Math.round(yihuoBonus() * 100)}%` })
+    }
+  } else {
+    const loss = Math.min(cave.void.soulPower, 3 + Math.floor(Math.random() * 4))
+    cave.void.soulPower -= loss
+    persistCave()
+    openResult({ tag: '收服异火 · 失败', text: '异火暴烈反噬，你强压下火毒，此番未能收服。',
+      hint: `灵魂力 -${cost + loss} · ${f.name}遁入虚空深处`, bad: true })
+  }
+  closeEnc()
+}
+
+/** 图鉴弹窗 */
+const yihuoBook = reactive({ open: false })
+function openYihuoBook() { yihuoBook.open = true }
+function closeYihuoBook() { yihuoBook.open = false }
+/** 某朵是否已收录 */
+function bookHas(rank) { return hasYihuo(rank) }
+/** 图鉴进度百分比 */
+const yihuoPct = computed(() => Math.round((yihuoCount() / YIHUO.length) * 100))
+/** 单朵加成（图鉴展示用；帝炎取顶级×2） */
+function yihuoBonusOfLocal(rank) {
+  const f = yihuoInfo(rank)
+  if (!f) return 0
+  return Number(rank) === 1 ? YIHUO_TIER_BONUS.top * 2 : YIHUO_TIER_BONUS[f.tier]
+}
+
+/** 玄重尺进化入口：背包里是否有可进化的玄重尺 */
+const xuanzhiItems = computed(() => cave.void.bagWeapons.filter((w) => w.name === '玄重尺'))
+/** 背包是否持有异火恒古尺 */
+const hasEvolved = computed(() => cave.void.bagWeapons.some((w) => isEvolved(w)))
+/** 打开进化确认（由图鉴页「进化」按钮触发） */
+function doEvolve() {
+  const target = xuanzhiItems.value[0]
+  if (!target) { toast('背包中须持有玄重尺'); return }
+  const r = evolveWeapon(target.id)
+  if (!r.ok) {
+    openResult({ tag: '玄重尺 · 蜕变未成', text: r.msg, bad: true })
+    return
+  }
+  triggerFireFx('evolve')
+  openResult({
+    tag: '异火恒古尺 · 现世',
+    text: r.msg,
+    parts: [
+      { text: `传世至宝「${r.name}」· 战力 ${r.power}` },
+      { text: `基础售价 ◈${r.price}（5×结算）` },
+      { text: '恒古尺成，尺藏万火，杀伐之时异火相随。' }
+    ],
+    hint: '进化后标记为传世至宝，不再受普通淬炼规则限制；可继续出售。',
+    extra: '【全屏异火特效已触发】'
+  })
+  closeYihuoBook()
 }
 
 /** 凝神养魂：耗少量灵蕴，缓慢回魂力；不涨经验、不跳境界 */
@@ -1481,10 +1989,22 @@ function doBreakthrough() {
   align-items: start;
 }
 
-.vd-side {
+.vd-side,
+.vd-main {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* 主区变宽后，工坊按钮保持四列铺开，视觉与左侧面板区分 */
+.vd-main .work-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 900px) {
+  .vd-main .work-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .vd-panel {
@@ -1802,8 +2322,21 @@ function doBreakthrough() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bl-name i { font-style: normal; color: #8fa; font-size: 11px; }
+.bl-name i { font-style: normal; color: #5f6b8c; font-size: 10px; margin-left: 3px; }
+.bl-lv {
+  font-style: normal;
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 6px;
+  border: 1px solid rgba(111, 233, 255, 0.45);
+  border-radius: 999px;
+  font-size: 9px;
+  color: #6fe9ff;
+  letter-spacing: 0.5px;
+}
+.bl-lv.peak { border-color: rgba(232, 198, 107, 0.7); color: var(--gold, #e8c66b); }
 .bl-sub { font-size: 10px; letter-spacing: 0.5px; color: #7d89ad; }
+.bl-acts { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
 .bl-btn {
   flex-shrink: 0;
   padding: 5px 11px;
@@ -1820,6 +2353,63 @@ function doBreakthrough() {
 .bl-btn:hover { background: rgba(232, 198, 107, 0.22); }
 .bl-btn.off { border-color: rgba(224, 140, 140, 0.5); color: #e0a0a0; background: rgba(224, 140, 140, 0.08); }
 .bl-btn.off:hover { background: rgba(224, 140, 140, 0.2); }
+.bl-btn.refine { border-color: rgba(184, 166, 255, 0.55); color: #c9a6ff; background: rgba(184, 166, 255, 0.1); }
+.bl-btn.refine:hover { background: rgba(184, 166, 255, 0.26); }
+.bl-btn.refine.peak { border-color: rgba(232, 198, 107, 0.4); color: rgba(232, 198, 107, 0.6); background: transparent; cursor: default; }
+.bl-btn.evolve { border-color: rgba(255, 140, 90, 0.7); color: #ffb08a; background: linear-gradient(100deg, rgba(255, 120, 60, 0.18), rgba(232, 198, 107, 0.14)); }
+.bl-btn.evolve:hover { background: linear-gradient(100deg, rgba(255, 120, 60, 0.34), rgba(232, 198, 107, 0.26)); }
+.bl-lv.evolved { border-color: rgba(255, 140, 90, 0.7); color: #ffb08a; background: rgba(255, 120, 60, 0.12); }
+
+/* ---------- 异火图鉴入口 ---------- */
+.yihuo-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 140, 90, 0.4);
+  border-radius: 12px;
+  background: linear-gradient(100deg, rgba(255, 110, 60, 0.12), rgba(232, 198, 107, 0.06));
+  color: #f0e4c4;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s, background 0.2s;
+}
+.yihuo-entry:hover { border-color: rgba(255, 140, 90, 0.8); transform: translateY(-2px); }
+.yihuo-entry.full { border-color: rgba(232, 198, 107, 0.85); background: linear-gradient(100deg, rgba(255, 140, 60, 0.22), rgba(232, 198, 107, 0.16)); }
+.ye-flame { font-size: 24px; filter: drop-shadow(0 0 8px rgba(255, 120, 40, 0.6)); }
+.ye-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ye-name { font-family: var(--font-display, inherit); font-size: 15px; letter-spacing: 2px; color: #ffd7a8; }
+.ye-progress { font-size: 11px; color: #cbb89c; letter-spacing: 0.5px; }
+.ye-bar { display: block; height: 5px; border-radius: 999px; background: rgba(8, 9, 22, 0.6); overflow: hidden; margin-top: 2px; }
+.ye-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff7846, #ffd06b); transition: width 0.3s; }
+.ye-go { font-size: 13px; color: #ffb08a; letter-spacing: 1px; flex-shrink: 0; }
+
+/* ---------- 淬炼矿石格 ---------- */
+.ore-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 9px;
+}
+.ore-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 8px;
+  background: rgba(184, 166, 255, 0.07);
+  border: 1px solid rgba(184, 166, 255, 0.18);
+  transition: 0.2s;
+}
+.ore-item.none { opacity: 0.45; }
+.oi-ico { font-size: 13px; color: #c9a6ff; }
+.oi-name { font-size: 9px; letter-spacing: 0.3px; color: rgba(233, 238, 251, 0.66); }
+.oi-val { font-size: 12px; font-weight: 600; color: #c9a6ff; }
+.ore-tip { margin-top: 6px; font-size: 9px; letter-spacing: 0.5px; color: rgba(233, 238, 251, 0.32); }
 
 .bag-tip {
   margin-top: 8px;
@@ -2133,6 +2723,20 @@ function doBreakthrough() {
   color: rgba(111, 233, 255, 0.95);
   box-shadow: 0 0 16px rgba(111, 233, 255, 0.15);
 }
+.enc-btn.fire-btn {
+  border-color: rgba(255, 140, 90, 0.6);
+  color: #ffb08a;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 48px;
+  justify-content: center;
+}
+.enc-btn.fire-btn:hover {
+  border-color: #ff8c5a;
+  box-shadow: 0 0 18px rgba(255, 120, 60, 0.25);
+  background: rgba(255, 120, 60, 0.12);
+}
+.enc-btn-sub { font-style: normal; font-size: 10px; letter-spacing: 0.5px; color: #d89b7a; }
 
 /* ---------- 结果 ---------- */
 .res-tag {
@@ -2204,33 +2808,78 @@ function doBreakthrough() {
 
 /* ---------- 丹炉弹窗 ---------- */
 .alch-modal {
-  width: min(560px, calc(100vw - 40px));
-  max-height: min(86vh, 880px);
+  width: min(600px, calc(100vw - 40px));
+  max-height: min(88vh, 900px);
   overflow-y: auto;
+  background:
+    radial-gradient(120% 55% at 50% -8%, rgba(184, 166, 255, 0.12), transparent 62%),
+    repeating-linear-gradient(135deg, rgba(233, 238, 251, 0.012) 0 2px, transparent 2px 9px),
+    linear-gradient(160deg, rgba(19, 23, 48, 0.98), rgba(7, 8, 20, 0.99));
+  border-color: rgba(232, 198, 107, 0.42);
 }
 
-.alch-head .alch-exp {
-  margin-top: 6px;
-  font-size: 12px;
-  letter-spacing: 1px;
-  color: rgba(233, 238, 251, 0.6);
-}
+/* 细暗滚动条，替代原生白色条 */
+.alch-modal::-webkit-scrollbar { width: 6px; }
+.alch-modal::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 6px; }
+.alch-modal::-webkit-scrollbar-thumb { background: rgba(184, 166, 255, 0.3); border-radius: 6px; }
+.alch-modal::-webkit-scrollbar-thumb:hover { background: rgba(184, 166, 255, 0.55); }
 
-.alch-head .alch-exp b {
-  font-size: 15px;
-  color: #8affc4;
+.alch-title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 21px;
+  letter-spacing: 5px;
+  color: var(--gold, #e8c66b);
+  text-shadow: 0 0 18px rgba(232, 198, 107, 0.45);
 }
+.alch-title .at-dot { color: rgba(232, 198, 107, 0.55); }
 
-.alch-head .alch-exp b.violet {
-  color: #c9a6ff;
+/* 顶部三指标 */
+.alch-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 16px;
 }
-
-.alch-soul-tip {
-  margin-top: 7px;
+.as-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 68px;
+  padding: 9px 6px 10px;
+  border-radius: 11px;
+  background: rgba(8, 9, 22, 0.55);
+  border: 1px solid rgba(184, 166, 255, 0.18);
+}
+.as-label {
   font-size: 11px;
   letter-spacing: 1px;
-  line-height: 1.7;
-  color: rgba(201, 166, 255, 0.7);
+  color: rgba(233, 238, 251, 0.5);
+}
+.as-value {
+  margin-top: 5px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #8affc4;
+}
+.as-value.violet { color: #c9a6ff; }
+.as-bar {
+  display: block;
+  width: 78%;
+  height: 4px;
+  margin-top: 7px;
+  border-radius: 4px;
+  background: rgba(184, 166, 255, 0.2);
+  overflow: hidden;
+}
+.as-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #6fe9ff, #8affc4);
+  box-shadow: 0 0 8px rgba(111, 233, 255, 0.5);
+  transition: width 0.35s ease;
 }
 
 .uplift-toggle {
@@ -2284,107 +2933,149 @@ function doBreakthrough() {
 .alch-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 13px;
+  margin-top: 15px;
   text-align: left;
 }
 
+/* 按状态上色，不按品级：ready 可炼 / locked 未解锁 / poor 资源不足 */
 .alch-row {
-  padding: 10px 13px;
-  border-radius: 11px;
-  background: rgba(8, 9, 22, 0.5);
-  border: 1px solid rgba(232, 198, 107, 0.28);
-  transition: 0.2s;
+  position: relative;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(9, 11, 26, 0.62);
+  border: 1px solid rgba(111, 233, 255, 0.32);
+  opacity: 1;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
-
+.alch-row.ready {
+  border-color: rgba(111, 233, 255, 0.38);
+  box-shadow: inset 0 0 0 1px rgba(232, 198, 107, 0.1);
+}
 .alch-row.locked {
-  opacity: 0.5;
-  border-color: rgba(111, 233, 255, 0.14);
+  border-color: rgba(120, 140, 180, 0.28);
+  opacity: 0.55;
 }
-
 .alch-row.poor {
-  border-color: rgba(255, 106, 138, 0.3);
+  border-color: rgba(255, 138, 92, 0.42);
+}
+.alch-row.high {
+  box-shadow: 0 0 22px rgba(184, 166, 255, 0.2), inset 0 0 18px rgba(184, 166, 255, 0.06);
+}
+.alch-row.high .ar-name { text-shadow: 0 0 12px rgba(201, 166, 255, 0.6); }
+.alch-row:hover {
+  transform: translateY(-2px);
+  border-color: rgba(232, 198, 107, 0.62);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
 }
 
 .ar-line1 {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
 }
 
+/* 品级小色块：白 → 青 → 紫 → 金 */
 .ar-grade {
+  flex-shrink: 0;
   font-family: var(--font-display, inherit);
-  font-size: 14px;
-  letter-spacing: 2px;
-  color: var(--gold, #e8c66b);
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  line-height: 1.5;
+  border: 1px solid transparent;
 }
+.tone-white .ar-grade { color: #eef2ff; background: rgba(233, 238, 251, 0.1); border-color: rgba(233, 238, 251, 0.28); }
+.tone-cyan .ar-grade { color: #8ff3ff; background: rgba(111, 233, 255, 0.1); border-color: rgba(111, 233, 255, 0.32); }
+.tone-violet .ar-grade { color: #c9a6ff; background: rgba(184, 166, 255, 0.12); border-color: rgba(184, 166, 255, 0.36); }
+.tone-gold .ar-grade { color: #f2d488; background: rgba(232, 198, 107, 0.12); border-color: rgba(232, 198, 107, 0.42); }
 
 .ar-name {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: 2px;
-  color: rgba(233, 238, 251, 0.92);
+  color: #f2f5ff;
 }
+.alch-row.locked .ar-name { color: rgba(233, 238, 251, 0.6); }
 
 .ar-rate {
   margin-left: auto;
-  font-size: 11px;
-  color: rgba(138, 255, 196, 0.85);
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #8affc4;
 }
+.ar-firebonus { font-style: normal; margin-left: 3px; color: #ff9a5a; font-size: 10px; }
+.alch-row.locked .ar-rate { color: rgba(138, 255, 196, 0.4); }
 
 .ar-line2 {
   display: flex;
-  gap: 16px;
-  margin-top: 5px;
-  font-size: 11px;
-  color: rgba(233, 238, 251, 0.5);
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 9px;
+}
+.ar-cost {
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(233, 238, 251, 0.05);
+  border: 1px solid rgba(233, 238, 251, 0.1);
+  color: rgba(233, 238, 251, 0.55);
 }
 
 .ar-line3 {
-  margin-top: 9px;
-}
-
-.ar-lock {
-  font-size: 11px;
-  letter-spacing: 1px;
-  color: rgba(111, 233, 255, 0.75);
-}
-
-.ar-lock.weak {
-  color: #ff9fb4;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 11px;
 }
 
 .ar-btn {
-  width: 100%;
-  padding: 8px 0;
+  min-width: 132px;
+  padding: 7px 14px;
   border-radius: 9px;
-  border: 1px solid rgba(232, 198, 107, 0.5);
-  background: linear-gradient(100deg, rgba(232, 198, 107, 0.16), rgba(58, 42, 107, 0.35));
+  border: 1px solid rgba(232, 198, 107, 0.55);
+  background: linear-gradient(100deg, rgba(232, 198, 107, 0.18), rgba(58, 42, 107, 0.4));
   color: var(--gold, #e8c66b);
   font-family: inherit;
   font-size: 13px;
-  letter-spacing: 3px;
+  letter-spacing: 2px;
   cursor: pointer;
   transition: 0.2s;
 }
-
+.ar-btn.locked {
+  border-color: rgba(120, 140, 180, 0.32);
+  background: rgba(120, 140, 180, 0.08);
+  color: rgba(233, 238, 251, 0.42);
+}
+.ar-btn.poor {
+  border-color: rgba(255, 138, 92, 0.35);
+  background: rgba(255, 138, 92, 0.07);
+  color: #ff9fb4;
+}
 .ar-btn:hover:not(:disabled) {
   color: #1a1023;
   background: linear-gradient(100deg, var(--gold, #e8c66b), #ffe9a8 55%, var(--cyan, #6fe9ff));
   border-color: transparent;
+  box-shadow: 0 0 18px rgba(232, 198, 107, 0.4);
 }
+.ar-btn:disabled { cursor: not-allowed; }
 
-.ar-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.alch-soul-tip {
+  margin-top: 16px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.7;
+  color: rgba(201, 166, 255, 0.55);
+  text-align: center;
 }
 
 .alch-tip {
-  margin-top: 14px;
+  margin-top: 6px;
   font-size: 11px;
   letter-spacing: 1px;
   line-height: 1.8;
-  color: rgba(255, 106, 138, 0.6);
+  color: rgba(255, 106, 138, 0.55);
   text-align: center;
 }
 
@@ -2401,6 +3092,148 @@ function doBreakthrough() {
   color: var(--gold, #e8c66b);
   text-shadow: 0 0 12px rgba(232, 198, 107, 0.35);
 }
+
+/* ---------- 神兵淬炼弹窗 ---------- */
+.forge-modal {
+  width: min(480px, calc(100vw - 40px));
+  max-height: min(88vh, 820px);
+  overflow-y: auto;
+  background:
+    radial-gradient(120% 55% at 50% -8%, rgba(232, 198, 107, 0.12), transparent 62%),
+    repeating-linear-gradient(135deg, rgba(233, 238, 251, 0.012) 0 2px, transparent 2px 9px),
+    linear-gradient(160deg, rgba(20, 22, 47, 0.98), rgba(7, 8, 20, 0.99));
+  border-color: rgba(232, 198, 107, 0.42);
+}
+.forge-modal::-webkit-scrollbar { width: 6px; }
+.forge-modal::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 6px; }
+.forge-modal::-webkit-scrollbar-thumb { background: rgba(232, 198, 107, 0.3); border-radius: 6px; }
+.forge-head { text-align: center; }
+.forge-title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 20px;
+  letter-spacing: 5px;
+  color: var(--gold, #e8c66b);
+  text-shadow: 0 0 18px rgba(232, 198, 107, 0.4);
+}
+.forge-title .at-dot { color: rgba(232, 198, 107, 0.55); }
+.forge-sub { margin-top: 8px; font-size: 11px; letter-spacing: 1px; color: rgba(233, 238, 251, 0.5); }
+
+.forge-weapon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(8, 9, 22, 0.6);
+  border: 1px solid rgba(232, 198, 107, 0.22);
+}
+.fw-badge {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.fw-main { display: flex; flex-direction: column; gap: 3px; }
+.fw-name { font-family: var(--font-display, inherit); font-size: 19px; letter-spacing: 3px; color: #e8d9b0; }
+.fw-from { font-size: 11px; letter-spacing: 1px; color: #8f9bc0; }
+
+.forge-compare {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.fc-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 8px;
+  border-radius: 11px;
+  background: rgba(8, 9, 22, 0.55);
+  border: 1px solid rgba(111, 233, 255, 0.14);
+}
+.fc-col.next { border-color: rgba(232, 198, 107, 0.4); background: rgba(232, 198, 107, 0.08); }
+.fc-label { font-size: 11px; letter-spacing: 1px; color: #8f9bc0; }
+.fc-power { font-size: 14px; color: #9fe8ff; }
+.fc-price { font-size: 13px; color: var(--gold, #e8c66b); }
+.fc-arrow { font-size: 22px; color: rgba(232, 198, 107, 0.7); }
+
+.forge-rate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.fr-label { font-size: 12px; letter-spacing: 1px; color: #aeb8d8; }
+.fr-val { font-size: 16px; font-weight: 600; color: #7fe0a6; }
+.fr-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(8, 9, 22, 0.7);
+  overflow: hidden;
+}
+.fr-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7fe0a6, #6fe9ff);
+  transition: width 0.3s;
+}
+
+.forge-cost {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: rgba(8, 9, 22, 0.5);
+  border: 1px solid rgba(184, 166, 255, 0.2);
+}
+.fcost-title { font-size: 12px; letter-spacing: 2px; color: #c9a6ff; }
+.fcost-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 9px; }
+.fcost-item { font-size: 13px; color: #d8dfef; }
+.fcost-item em { font-style: normal; font-size: 11px; color: #7d89ad; }
+.fcost-item.lack { color: #ff9fb4; }
+.fcost-item.lack em { color: #e07a8a; }
+.fcost-note { margin-top: 9px; font-size: 10px; letter-spacing: 0.5px; line-height: 1.7; color: rgba(255, 159, 180, 0.6); }
+
+.forge-peak { text-align: center; margin-top: 20px; }
+.fp-mark {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 30px;
+  letter-spacing: 12px;
+  color: var(--gold, #e8c66b);
+  text-shadow: 0 0 22px rgba(232, 198, 107, 0.5);
+}
+.fp-text { margin-top: 12px; font-size: 13px; line-height: 1.8; color: #d8dfef; }
+
+.forge-btn {
+  display: block;
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px 0;
+  border: 1px solid var(--gold, #e8c66b);
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgba(232, 198, 107, 0.2), rgba(184, 166, 255, 0.18));
+  color: var(--gold, #e8c66b);
+  font-family: var(--font-display, inherit);
+  font-size: 15px;
+  letter-spacing: 4px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.forge-btn:hover:not(:disabled) {
+  color: #1a1023;
+  background: linear-gradient(100deg, var(--gold, #e8c66b), #ffe9a8 55%, var(--cyan, #6fe9ff));
+  border-color: transparent;
+}
+.forge-btn.disabled, .forge-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ---------- 气泡提示 ---------- */
 .vd-toast {
@@ -2442,5 +3275,162 @@ function doBreakthrough() {
   .vd-body {
     grid-template-columns: 1fr;
   }
+}
+
+/* ==================== 异火图鉴弹窗 ==================== */
+.yihuo-modal {
+  width: min(860px, calc(100vw - 40px));
+  max-height: min(90vh, 940px);
+  overflow-y: auto;
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(255, 130, 60, 0.14), transparent 60%),
+    repeating-linear-gradient(135deg, rgba(233, 238, 251, 0.012) 0 2px, transparent 2px 9px),
+    linear-gradient(160deg, rgba(24, 18, 30, 0.98), rgba(8, 8, 18, 0.99));
+  border-color: rgba(255, 140, 90, 0.42);
+  text-align: left;
+}
+.yihuo-modal::-webkit-scrollbar { width: 7px; }
+.yihuo-modal::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 6px; }
+.yihuo-modal::-webkit-scrollbar-thumb { background: rgba(255, 140, 90, 0.35); border-radius: 6px; }
+.yh-head { text-align: center; }
+.yh-title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 22px;
+  letter-spacing: 4px;
+  color: #ffcf8a;
+  text-shadow: 0 0 18px rgba(255, 130, 60, 0.45);
+}
+.yh-fire { filter: drop-shadow(0 0 8px rgba(255, 120, 40, 0.6)); }
+.yh-sub { font-size: 13px; color: rgba(255, 207, 138, 0.55); letter-spacing: 2px; }
+.yh-count { margin-top: 12px; font-size: 14px; color: #e8d9b0; letter-spacing: 1px; }
+.yh-count b { font-size: 20px; color: #ff9a5a; }
+.yh-pct { margin-left: 8px; font-size: 12px; color: #ffcf8a; }
+.yh-bar { display: block; width: min(360px, 80%); height: 8px; margin: 8px auto 0; border-radius: 999px; background: rgba(8, 9, 22, 0.7); overflow: hidden; }
+.yh-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff5f36, #ffcf6b); transition: width 0.4s; }
+.yh-bonus { margin-top: 10px; font-size: 12px; color: #cbb89c; letter-spacing: 0.5px; }
+.yh-bonus b { color: #8affc4; }
+.yh-bonus em { font-style: normal; color: rgba(233, 238, 251, 0.4); margin-left: 6px; font-size: 10px; }
+
+.yh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+.yh-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 150px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(233, 238, 251, 0.12);
+  background: linear-gradient(160deg, rgba(30, 26, 48, 0.7), rgba(10, 10, 22, 0.85));
+  text-align: center;
+  overflow: hidden;
+}
+.yh-card.tier-top.owned { border-color: rgba(255, 207, 138, 0.7); box-shadow: inset 0 0 24px rgba(255, 180, 80, 0.12); }
+.yh-card.tier-upper.owned { border-color: rgba(184, 166, 255, 0.55); }
+.yh-card.tier-normal.owned { border-color: rgba(111, 233, 255, 0.4); }
+.yh-card.locked { border-color: rgba(232, 198, 107, 0.5); background: linear-gradient(160deg, rgba(40, 32, 20, 0.7), rgba(12, 10, 18, 0.9)); }
+.yhc-rank { position: absolute; top: 7px; left: 9px; font-size: 10px; color: rgba(233, 238, 251, 0.45); letter-spacing: 1px; }
+.yhc-ico { font-size: 26px; line-height: 1.2; filter: drop-shadow(0 0 8px rgba(255, 120, 60, 0.5)); margin-top: 6px; }
+.yhc-ico.lock { filter: grayscale(0.6); color: var(--gold, #e8c66b); font-size: 22px; }
+.yhc-ico.unknown { color: rgba(233, 238, 251, 0.3); filter: none; }
+.yhc-name { font-family: var(--font-display, inherit); font-size: 15px; letter-spacing: 1px; color: #f0e4c4; }
+.yhc-name.unknown { color: rgba(233, 238, 251, 0.35); }
+.yhc-color { font-size: 10px; color: rgba(233, 238, 251, 0.5); }
+.yhc-desc { font-size: 10px; line-height: 1.5; color: rgba(233, 238, 251, 0.45); margin-top: 2px; }
+.yhc-bonus { font-size: 10px; color: #8affc4; margin-top: auto; }
+.yhc-ok { font-size: 9px; color: #ffcf8a; }
+.yhc-locked-tip { font-size: 10px; line-height: 1.5; color: var(--gold, #e8c66b); margin-top: 8px; }
+
+.yh-evolve {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 140, 90, 0.3);
+  background: rgba(255, 110, 60, 0.06);
+  text-align: center;
+}
+.yhe-ready { margin: 0 0 12px; font-size: 13px; color: #ffcf8a; letter-spacing: 1px; }
+.yhe-lack { margin: 0; font-size: 12px; color: rgba(233, 238, 251, 0.55); }
+.yhe-btn {
+  padding: 10px 28px;
+  border: 1px solid #ff8c5a;
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgba(255, 120, 60, 0.3), rgba(232, 198, 107, 0.2));
+  color: #ffd7a8;
+  font-family: var(--font-display, inherit);
+  font-size: 14px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.yhe-btn:hover:not(:disabled) { background: linear-gradient(100deg, #ff7846, #ffcf6b); color: #1a1023; }
+.yhe-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.yh-modal .res-btn, .yihuo-modal > .res-btn { display: block; margin: 16px auto 0; }
+
+/* ==================== 全屏异火特效 ==================== */
+.yh-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(80% 70% at 50% 60%, rgba(120, 30, 10, 0.55), rgba(4, 5, 12, 0.94) 75%);
+}
+.yhfx-flames {
+  position: absolute;
+  inset: -10%;
+  background:
+    radial-gradient(closest-side at 20% 100%, rgba(255, 90, 30, 0.7), transparent 70%),
+    radial-gradient(closest-side at 45% 105%, rgba(255, 160, 40, 0.6), transparent 70%),
+    radial-gradient(closest-side at 70% 100%, rgba(255, 70, 20, 0.7), transparent 70%),
+    radial-gradient(closest-side at 88% 100%, rgba(255, 200, 80, 0.5), transparent 70%);
+  filter: blur(6px);
+  animation: flameRise 1.2s ease-in-out infinite alternate;
+}
+.yhfx-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 50% at 50% 45%, rgba(255, 150, 60, 0.25), transparent 70%);
+  mix-blend-mode: screen;
+  animation: flamePulse 1.6s ease-in-out infinite alternate;
+}
+.yh-fx.fx-evolve .yhfx-flames { filter: blur(6px) hue-rotate(-8deg) saturate(1.3); }
+.yhfx-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  animation: fxTitleIn 0.7s cubic-bezier(0.22, 0.7, 0.25, 1) both;
+}
+.yhfx-title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(30px, 6vw, 62px);
+  letter-spacing: 12px;
+  color: #ffe6a8;
+  text-shadow: 0 0 30px rgba(255, 120, 40, 0.9), 0 0 60px rgba(255, 80, 20, 0.6);
+}
+.yhfx-sub { margin: 0; font-size: clamp(13px, 2vw, 18px); letter-spacing: 6px; color: #ffcf8a; text-shadow: 0 0 16px rgba(255, 120, 40, 0.6); }
+.yhfx-seal { font-family: var(--font-display, inherit); font-size: 16px; letter-spacing: 8px; color: rgba(255, 207, 138, 0.8); }
+.fxfade-enter-active, .fxfade-leave-active { transition: opacity 0.45s; }
+.fxfade-enter-from, .fxfade-leave-to { opacity: 0; }
+@keyframes flameRise {
+  from { transform: translateY(3%) scale(1); opacity: 0.85; }
+  to { transform: translateY(-3%) scale(1.06); opacity: 1; }
+}
+@keyframes flamePulse { from { opacity: 0.6; } to { opacity: 1; } }
+@keyframes fxTitleIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 </style>

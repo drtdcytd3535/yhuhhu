@@ -310,6 +310,236 @@ export function weaponTierInfo(key) {
   return WEAPON_TIERS.find((w) => w.key === key) || WEAPON_TIERS[0]
 }
 
+/* ==================== 神兵淬炼（域外锻台 · 统一升级规则） ====================
+ * 铸出的每一柄神兵默认 0 级 + 随机品质，可装备 / 淬炼 / 出售。
+ * 淬炼：矿石 + 灵石，成功率随等级递减；失败灵石扣半、矿石全耗、等级不变；
+ *       成功战力与售价同步上涨、品质保留；满 5 级为巅峰。
+ * 售价 = 当前等级基础价 × 品质系数；战力按售价换算 × 品质系数。
+ * ========================================================================= */
+/** 12 把主角神兵：name 名 / from 出处 / tier 档次(决定消耗) / prices 0–5 级基础价 */
+export const GOD_WEAPONS = [
+  { name: '玄重尺',     from: '斗破・萧炎',         tier: 'mid',  prices: [1600, 2400, 3200, 4800, 7200, 12000] },
+  { name: '噬魂棒',     from: '诛仙・张小凡',       tier: 'high', prices: [6200, 9000, 13000, 19000, 28000, 45000] },
+  { name: '随便',       from: '魔道祖师・魏无羡',   tier: 'low',  prices: [320, 480, 650, 950, 1400, 2300] },
+  { name: '青竹蜂云剑', from: '凡人修仙传・韩立',   tier: 'mid',  prices: [1500, 2200, 3100, 4500, 6800, 11000] },
+  { name: '初一',       from: '剑来・陈平安',       tier: 'high', prices: [5800, 8500, 12000, 17500, 26000, 42000] },
+  { name: '霸王绝刀',   from: '一世之尊・孟奇',     tier: 'high', prices: [7000, 10000, 14500, 21000, 31000, 50000] },
+  { name: '黑金古刀',   from: '盗墓笔记・张起灵',   tier: 'low',  prices: [280, 420, 580, 850, 1250, 2000] },
+  { name: '长生剑',     from: '七种武器・白玉京',   tier: 'low',  prices: [60, 90, 130, 190, 280, 450] },
+  { name: '紫电锤',     from: '完美世界・石昊',     tier: 'mid',  prices: [1650, 2450, 3350, 4900, 7300, 11800] },
+  { name: '北凉刀',     from: '雪中悍刀行・徐凤年', tier: 'low',  prices: [340, 510, 700, 1000, 1500, 2400] },
+  { name: '残雪神枪',   from: '星辰变・秦羽',       tier: 'high', prices: [6000, 8800, 12500, 18500, 27500, 44000] },
+  { name: '万物母气鼎', from: '遮天・叶凡',         tier: 'high', prices: [6600, 9600, 13800, 20500, 30000, 48000] }
+]
+export function godWeaponInfo(name) {
+  return GOD_WEAPONS.find((w) => w.name === name) || null
+}
+/** 是否为可淬炼神兵（旧档铸器不是神兵，只能装备/出售，不显示淬炼） */
+export function isGodWeapon(w) {
+  return !!(w && godWeaponInfo(w.name))
+}
+
+/** 神兵等级上限 */
+export const WEAPON_MAX_LEVEL = 5
+/** 升级成功率：索引 = 当前等级（0→1 … 4→5），全武器共用 */
+export const FORGE_RATES = [0.9, 0.8, 0.65, 0.5, 0.35]
+/** 战力换算基数：当前等级基础价 ÷ 此值 × 品质系数 = 装备战力 */
+const POWER_PRICE_DIVISOR = 25
+
+/** 淬炼矿石（材料铺可购；key 对应 cave.void 字段） */
+export const FORGE_ORES = [
+  { key: 'oreTie',      name: '陨铁',     ico: '⛏', price: 15,  where: 'void', note: '淬炼矿石 · 一阶' },
+  { key: 'oreTieJing',  name: '陨铁精',   ico: '◆', price: 60,  where: 'void', note: '淬炼矿石 · 二阶(低档)' },
+  { key: 'oreXuanJing', name: '玄铁精',   ico: '◈', price: 60,  where: 'void', note: '淬炼矿石 · 二阶(中高档)' },
+  { key: 'oreTianWai',  name: '天外玄铁', ico: '✦', price: 200, where: 'void', note: '淬炼矿石 · 三阶' }
+]
+export function forgeOreName(key) {
+  const o = FORGE_ORES.find((x) => x.key === key)
+  return o ? o.name : key
+}
+
+/** 升级消耗表：档次 → [0→1,1→2,2→3,3→4,4→5]，每项 { ore 矿石key, count 数量, stones 灵石 } */
+export const FORGE_COSTS = {
+  low: [
+    { ore: 'oreTie',      count: 2, stones: 300 },
+    { ore: 'oreTie',      count: 3, stones: 700 },
+    { ore: 'oreTieJing',  count: 2, stones: 1800 },
+    { ore: 'oreTieJing',  count: 4, stones: 4000 },
+    { ore: 'oreTianWai',  count: 3, stones: 8000 }
+  ],
+  mid: [
+    { ore: 'oreTie',      count: 3, stones: 500 },
+    { ore: 'oreTie',      count: 5, stones: 1200 },
+    { ore: 'oreXuanJing', count: 4, stones: 3000 },
+    { ore: 'oreXuanJing', count: 6, stones: 6000 },
+    { ore: 'oreTianWai',  count: 5, stones: 12000 }
+  ],
+  high: [
+    { ore: 'oreTie',      count: 4, stones: 800 },
+    { ore: 'oreTie',      count: 6, stones: 1800 },
+    { ore: 'oreXuanJing', count: 5, stones: 4500 },
+    { ore: 'oreXuanJing', count: 8, stones: 9000 },
+    { ore: 'oreTianWai',  count: 6, stones: 18000 }
+  ]
+}
+
+/** 等级钳制到 0–5 */
+export function clampWeaponLevel(v) {
+  return Math.min(WEAPON_MAX_LEVEL, Math.max(0, Math.floor(Number(v) || 0)))
+}
+
+/* ==================== 异火系统（斗破苍穹异火榜 · 全 23 种） ====================
+ * 排名 1 帝炎：集齐其余 22 朵后自动凝练，加成取顶级×2。
+ * tier 档位：top +5% / upper +3% / normal +1.5%；bonus 同时作用炼丹与锻造。
+ * ========================================================================= */
+/** 异火加成档位（百分点，0.05 = +5%） */
+export const YIHUO_TIER_BONUS = { top: 0.05, upper: 0.03, normal: 0.015 }
+/** 成功率封顶：95%（留 5% 容错） */
+export const SUCCESS_CAP = 0.95
+
+/** 异火榜全表：rank 排名 / name 名 / color 色 / tier 档 / bonus 加成 / desc 简介 / ico 符号 */
+export const YIHUO = [
+  { rank: 1,  name: '帝炎',       color: '绚丽多彩', tier: 'top',    ico: '✺', desc: '异火之祖，融合二十二种异火而成，万火之王（集齐其余二十二朵凝练）' },
+  { rank: 2,  name: '虚无吞炎',   color: '黑色',     tier: 'top',    ico: '◉', desc: '生于虚无，吞天噬地，可吞噬万物归己' },
+  { rank: 3,  name: '净莲妖火',   color: '乳白/粉红', tier: 'top',   ico: '❀', desc: '火莲形态，可净化肉体、灵魂、斗气为虚无' },
+  { rank: 4,  name: '金帝焚天炎', color: '金色',     tier: 'top',    ico: '✦', desc: '古族传承之火，连斗气都能焚烧成虚无' },
+  { rank: 5,  name: '生灵之焱',   color: '绿色',     tier: 'top',    ico: '❧', desc: '长寿之火，主生命之力，可催熟药材' },
+  { rank: 6,  name: '八荒破灭焱', color: '淡黑色',   tier: 'upper',  ico: '♨', desc: '炎族顶级异火，可化火焰双翼，霸道绝伦' },
+  { rank: 7,  name: '九幽金祖火', color: '金色',     tier: 'upper',  ico: '✦', desc: '与火山石焰相融可抗衡金帝焚天炎' },
+  { rank: 8,  name: '红莲业火',   color: '深红色',   tier: 'upper',  ico: '❁', desc: '火苗蹿起结成一道道红莲之状' },
+  { rank: 9,  name: '三千焱炎火', color: '紫黑/纯黑', tier: 'upper', ico: '♨', desc: '成形于星空，吸星辰之力，号称不死体' },
+  { rank: 10, name: '九幽风炎',   color: '黑色',     tier: 'upper',  ico: '◈', desc: '生于极阴深渊，风罡最烈之地，风声扰人心神' },
+  { rank: 11, name: '骨灵冷火',   color: '森白色',   tier: 'upper',  ico: '❄', desc: '极寒与极热交融，百年日月交替方现' },
+  { rank: 12, name: '九龙雷罡火', color: '银色',     tier: 'upper',  ico: '⚡', desc: '火中穿梭九条银色火龙，龙威震慑灵魂' },
+  { rank: 13, name: '龟灵地火',   color: '褐色',     tier: 'normal', ico: '◆', desc: '形如巨龟，浑身布满尖锐火刺' },
+  { rank: 14, name: '陨落心炎',   color: '无色/乳白', tier: 'normal', ico: '◇', desc: '火由心生，淬气炼骨，号称修炼作弊器' },
+  { rank: 15, name: '海心焰',     color: '深蓝色',   tier: 'normal', ico: '≈', desc: '火焰如水波扩散，淡淡涟漪荡漾' },
+  { rank: 16, name: '火云水炎',   color: '赤青交织', tier: 'normal', ico: '♨', desc: '炎族长老所掌，水火相济之炎' },
+  { rank: 17, name: '火山石焰',   color: '暗红色',   tier: 'normal', ico: '◆', desc: '可与九幽金祖火融合出新型异火' },
+  { rank: 18, name: '风怒龙炎',   color: '土黄色',   tier: 'normal', ico: '龙', desc: '生于沙漠风眼，风与火合一，如火龙咆哮' },
+  { rank: 19, name: '青莲地心火', color: '纯青/暗青', tier: 'normal', ico: '❀', desc: '生于地心熔岩，千年成莲，青莲座共生地火莲子' },
+  { rank: 20, name: '幽冥毒火',   color: '绿色',     tier: 'normal', ico: '☠', desc: '上古毒泽所化，沾染星火便身中剧毒' },
+  { rank: 21, name: '阴阳双炎',   color: '黑白',     tier: 'normal', ico: '☯', desc: '一黑一白缠绕如双鱼，阳火救人，阴火杀人' },
+  { rank: 22, name: '万兽灵火',   color: '红色',     tier: 'normal', ico: '✹', desc: '万兽之魂与血脉凝结，火中隐现万兽模样' },
+  { rank: 23, name: '玄黄炎',     color: '深黄色',   tier: 'normal', ico: '◈', desc: '古帝洞府异火广场所得，双帝之战中召唤而出' }
+]
+export function yihuoInfo(rank) {
+  return YIHUO.find((f) => f.rank === Number(rank)) || null
+}
+/** 单朵异火的加成百分点（帝炎已凝练时取顶级×2） */
+export function yihuoBonusOf(rank) {
+  const f = yihuoInfo(rank)
+  if (!f) return 0
+  return Number(rank) === 1 ? YIHUO_TIER_BONUS.top * 2 : YIHUO_TIER_BONUS[f.tier]
+}
+
+/** 已收异火数量（0–23） */
+export function yihuoCount() {
+  return (cave.void.yihuo || []).length
+}
+/** 是否已收某朵 */
+export function hasYihuo(rank) {
+  return (cave.void.yihuo || []).includes(Number(rank))
+}
+/** 帝炎是否已凝练（已收第 1 朵） */
+export function diyanReady() {
+  return hasYihuo(1)
+}
+/** 除帝炎外已收数量（用于判断是否可凝练） */
+export function yihuoCountExceptDiyan() {
+  return (cave.void.yihuo || []).filter((r) => r !== 1).length
+}
+/** 当前异火总加成（百分点，小数）：炼丹与锻造同值 */
+export function yihuoBonus() {
+  return (cave.void.yihuo || []).reduce((sum, r) => sum + yihuoBonusOf(r), 0)
+}
+/** 最终成功率 = 基础 + 异火加成，封顶 95% */
+export function bonusRate(base) {
+  return Math.min(SUCCESS_CAP, (Number(base) || 0) + yihuoBonus())
+}
+/** 是否集齐全部 23 种 */
+export function yihuoAll() {
+  return yihuoCount() >= YIHUO.length
+}
+
+/**
+ * 收录一朵异火：已收则忽略；收录第 2–23 朵，若已集齐其余 22 朵则自动凝练帝炎。
+ * @returns {{ok:boolean, rank:number, name:string, new:boolean, diyan:boolean, msg:string}}
+ */
+export function gainYihuo(rank) {
+  const r = Math.floor(Number(rank) || 0)
+  const info = yihuoInfo(r)
+  if (!info) return { ok: false, rank: r, name: '', new: false, diyan: false, msg: '异火排名无效' }
+  const list = cave.void.yihuo || (cave.void.yihuo = [])
+  if (list.includes(r)) return { ok: false, rank: r, name: info.name, new: false, diyan: false, msg: '此异火已在火库中' }
+
+  list.push(r)
+  list.sort((a, b) => a - b)
+  persist()
+
+  // 集齐除帝炎外的 22 朵 → 自动凝练帝炎（排名 1）
+  let diyan = false
+  if (r !== 1 && !list.includes(1) && yihuoCountExceptDiyan() >= YIHUO.length - 1) {
+    list.push(1)
+    list.sort((a, b) => a - b)
+    diyan = true
+    persist()
+  }
+  const msg = diyan
+    ? '【异火榜第一・帝炎】凝练而成，二十二火归一，万火俯首！'
+    : `【异火榜第${r}・${info.name}】被你纳入火库，丹火与锻火皆得温养。`
+  return { ok: true, rank: r, name: info.name, new: true, diyan, msg }
+}
+
+/** 异火恒古尺：由玄重尺集齐 23 朵异火进化而来（传世至宝，售价 5×，战力 2.5×） */
+export const EVOLVED_NAME = '异火恒古尺'
+export const EVOLVED_POWER_MUL = 2.5
+export const EVOLVED_PRICE_MUL = 5
+/** 该武器是否为异火恒古尺（传世至宝） */
+export function isEvolved(w) {
+  return !!(w && w.evolved === true)
+}
+/**
+ * 玄重尺进化为异火恒古尺：条件 = 持有玄重尺 + 集齐 23 朵异火。
+ * @param {string} id 背包中玄重尺的 id
+ * @returns {{ok:boolean, msg:string, name:string, power:number, price:number, missing:number}}
+ */
+export function evolveWeapon(id) {
+  const w = cave.void.bagWeapons.find((x) => x.id === id)
+  if (!w) return { ok: false, msg: '此物不在囊中', name: '', power: 0, price: 0, missing: YIHUO.length - yihuoCount() }
+  if (isEvolved(w)) return { ok: false, msg: '异火恒古尺已至圆满，无需再淬。', name: EVOLVED_NAME, power: 0, price: 0, missing: 0 }
+  if (w.name !== '玄重尺') return { ok: false, msg: '唯玄重尺可承万火，蜕为恒古', name: '', power: 0, price: 0, missing: 0 }
+  const missing = YIHUO.length - yihuoCount()
+  if (missing > 0) {
+    return { ok: false, msg: `异火尚未聚齐，玄重尺无法蜕化，还差 ${missing} 种异火。`, name: '', power: 0, price: 0, missing }
+  }
+  const wasEquipped = !!(w.equipped || cave.void.equippedWeaponId === id)
+  const oldPower = weaponPower(w)
+  if (wasEquipped) unequipWeapon(true)
+  // 从原堆叠移除一柄，生成传世至宝
+  w.count -= 1
+  if (w.count <= 0) cave.void.bagWeapons = cave.void.bagWeapons.filter((x) => x.id !== id)
+  const power = Math.max(1, Math.round(oldPower * EVOLVED_POWER_MUL))
+  const price = Math.floor(weaponBasePrice(w) * EVOLVED_PRICE_MUL * qualityInfo(w.quality).mul)
+  const nw = {
+    id: `${EVOLVED_NAME}_${w.tier}_${w.quality}_L${w.level}_E`,
+    name: EVOLVED_NAME, from: w.from, tier: w.tier, quality: w.quality, level: w.level,
+    power, count: 1, equipped: false, evolved: true, evolvePrice: price
+  }
+  cave.void.bagWeapons.push(nw)
+  if (wasEquipped) {
+    nw.equipped = true
+    cave.void.equippedWeaponId = nw.id
+    cave.void.zhanli += power
+  }
+  persist()
+  return {
+    ok: true,
+    msg: '二十三朵异火齐齐轰鸣，玄重尺被万火包裹，尺身蜕变为恒古之色 ——异火恒古尺现世！',
+    name: EVOLVED_NAME, power, price, missing: 0
+  }
+}
+
 /** 稀有判定：售价 ≥ 此值出售时需二次确认（默认 800 灵石） */
 export const RARE_SELL_THRESHOLD = 800
 
@@ -317,6 +547,10 @@ export const RARE_SELL_THRESHOLD = 800
 export const STORE_MATERIALS = [
   { key: 'herb', name: '虚空灵草', ico: '❧', price: 5, where: 'void', note: '炼丹材料' },
   { key: 'stone', name: '星陨矿石', ico: '◆', price: 8, where: 'void', note: '铸器材料' },
+  { key: 'oreTie', name: '陨铁', ico: '⛏', price: 15, where: 'void', note: '淬炼矿石·一阶' },
+  { key: 'oreTieJing', name: '陨铁精', ico: '◆', price: 60, where: 'void', note: '淬炼矿石·二阶(低档)' },
+  { key: 'oreXuanJing', name: '玄铁精', ico: '◈', price: 60, where: 'void', note: '淬炼矿石·二阶(中高档)' },
+  { key: 'oreTianWai', name: '天外玄铁', ico: '✦', price: 200, where: 'void', note: '淬炼矿石·三阶' },
   { key: 'benyuanSui', name: '本源碎料', ico: '◈', price: 40, where: 'void', note: '高阶丹材' },
   { key: 'tatianSui', name: '踏天道痕', ico: '✦', price: 150, where: 'void', note: '九品/帝品丹材' },
   { key: 'matYuling', name: '玉灵粉尘', ico: '✧', price: 30, where: 'soul', note: '养魂 · 突破灵境' },
@@ -341,14 +575,19 @@ export function genVoid() {
     lingyun: VOID_MAX,   // 虚空灵蕴
     herb: 0,             // 虚空灵草｜炼丹材料
     stone: 0,            // 星陨矿石｜铸器材料
+    oreTie: 0,           // 陨铁｜淬炼矿石一阶
+    oreTieJing: 0,       // 陨铁精｜淬炼矿石二阶(低档)
+    oreXuanJing: 0,      // 玄铁精｜淬炼矿石二阶(中高档)
+    oreTianWai: 0,       // 天外玄铁｜淬炼矿石三阶
     yujianSui: 0,        // 玉简碎片
     benyuanSui: 0,       // 本源碎片（本源碎料｜高阶丹用）
     tatianSui: 0,        // 踏天道痕碎片（踏天道痕｜仅九品丹用）
     danExp: 0,           // 丹道熟练度｜解锁丹方（成功炼制才增长）
     forgeExp: 0,         // 铸器熟练度｜成功铸器增长，决定武器售价
     bagPills: [],        // 背包丹药 [{ id, name, grade, gradeIdx, quality, count }]
-    bagWeapons: [],      // 背包武器 [{ id, name, tier, quality, power, count, equipped }]
+    bagWeapons: [],      // 背包武器 [{ id, name, tier, quality, power, count, equipped, evolved }]
     equippedWeaponId: '',// 当前装备的背包武器 id（出售前须卸下）
+    yihuo: [],           // 异火图鉴：已收录异火排名数组（1–23，帝炎=1 由凝练产生）
     soulRealm: 0,        // 灵魂境界索引 0凡境 1灵境 2天境 3帝境（须先于 soulPower 解析）
     soulPower: 0,        // 灵魂力｜日常消耗与积累，开鼎控火之本
     soulExp: 0,          // 灵魂经验｜涨进度条，满 + 材料 + 试炼方可突破
@@ -383,17 +622,38 @@ export function fillVoid(v) {
       })).filter((x) => x.count > 0)
     } else if (k === 'bagWeapons') {
       const arr = Array.isArray(val) ? val : []
-      out[k] = arr.filter((x) => x && typeof x === 'object' && x.name).map((x) => ({
-        id: String(x.id || `${x.name}_${x.tier || ''}_${x.quality || ''}`),
-        name: String(x.name),
-        tier: WEAPON_TIERS.some((w) => w.key === x.tier) ? x.tier : 'normal',
-        quality: QUALITIES.some((q) => q.key === x.quality) ? x.quality : 'common',
-        power: Math.max(0, Math.floor(Number(x.power) || 0)),
-        count: Math.max(0, Math.floor(Number(x.count) || 0)),
-        equipped: !!x.equipped
-      })).filter((x) => x.count > 0)
+      out[k] = arr.filter((x) => x && typeof x === 'object' && x.name).map((x) => {
+        const name = String(x.name)
+        const info = godWeaponInfo(name)
+        const level = info ? clampWeaponLevel(x.level) : 0
+        const quality = QUALITIES.some((q) => q.key === x.quality) ? x.quality : 'common'
+        const tier = info ? info.tier : (WEAPON_TIERS.some((w) => w.key === x.tier) ? x.tier : 'normal')
+        const from = String(x.from || (info ? info.from : ''))
+        const evolved = x.evolved === true && name === EVOLVED_NAME
+        const evolvePrice = Math.max(0, Math.floor(Number(x.evolvePrice) || 0))
+        const power = evolved
+          ? Math.max(0, Math.floor(Number(x.power) || 0))
+          : info
+            ? weaponPowerOf(name, tier, level, quality)
+            : Math.max(0, Math.floor(Number(x.power) || 0))
+        return {
+          id: String(x.id || `${name}_${tier}_${quality}${info ? '_L' + level : ''}`),
+          name, from, tier, quality, level, power,
+          count: Math.max(0, Math.floor(Number(x.count) || 0)),
+          equipped: !!x.equipped,
+          ...(evolved ? { evolved: true, evolvePrice } : {})
+        }
+      }).filter((x) => x.count > 0)
     } else if (k === 'equippedWeaponId') {
       out[k] = typeof val === 'string' ? val : ''
+    } else if (k === 'yihuo') {
+      const arr = Array.isArray(val) ? val : []
+      const set = new Set()
+      for (const x of arr) {
+        const n = Math.floor(Number(x) || 0)
+        if (n >= 1 && n <= YIHUO.length) set.add(n)
+      }
+      out[k] = [...set].sort((a, b) => a - b)
     } else if (k === 'soulRealm') {
       out[k] = Math.min(SOUL_REALMS.length - 1, Math.max(0, Math.floor(Number(val) || 0)))
     } else if (k === 'soulPower') {
@@ -806,7 +1066,9 @@ function snapshot() {
     signDate: cave.signDate,
     trainDate: cave.trainDate,
     trainExp: cave.trainExp,
-    void: { ...cave.void },
+    // 后端 CaveState 的字段名是 voidData（Java 不能用 void 作标识符），
+    // 旧版本本地缓存写的是 void，读档时两种键都兼容。
+    voidData: { ...cave.void },
     savedAt: cave.savedAt
   }
 }
@@ -830,8 +1092,25 @@ function applyState(s) {
   cave.trainDate = typeof s.trainDate === 'string' ? s.trainDate : ''
   cave.trainExp = Number(s.trainExp) || 0
   // 域外虚空漫游：与默认结构合并，旧档缺失字段从零再积
-  cave.void = fillVoid(s.void)
+  // 云端返回 voidData；旧版本 localStorage 缓存写的是 void，两种键都要读
+  cave.void = fillVoid(s.voidData ?? s.void)
   cave.savedAt = Number(s.savedAt) || 0
+}
+
+/**
+ * 虚空存档是否有实际进度（忽略 lastVisit / soulHurtUntil 两个纯时间戳）
+ * 用于判断「旧版本本地探险数据是否因字段名不匹配而没能落库」
+ */
+function voidHasProgress(v) {
+  if (!v || typeof v !== 'object') return false
+  const d = genVoid()
+  return Object.keys(d).some((k) => {
+    if (k === 'lastVisit' || k === 'soulHurtUntil') return false
+    const a = v[k]
+    const b = d[k]
+    if (b && typeof b === 'object') return JSON.stringify(a ?? {}) !== JSON.stringify(b)
+    return Number(a) !== Number(b)
+  })
 }
 
 /** 本地是否有值得保留的数据（用于判断是否要迁到数据库） */
@@ -843,7 +1122,7 @@ function hasLocalData() {
     cave.history.length > 0 ||
     cave.equips.length > 0 ||
     !!cave.signDate ||
-    Object.keys(cave.void).some((k) => k !== 'lastVisit' && cave.void[k] !== genVoid()[k])
+    voidHasProgress(cave.void)
   )
 }
 
@@ -960,6 +1239,11 @@ async function pullFromServer() {
     const remote = json.data?.state || null
     const remoteTime = Number(remote?.savedAt || 0)
     const localTime = Number(cave.savedAt || 0)
+    // 旧版本前端把探险数据写成 void，后端只认 voidData，导致云端 void_json 一直是 {}。
+    // 读档时若发现「本地有探险进度、云端没有」，就用本地探险数据补齐并回写云端。
+    const localVoid = cave.void ? { ...cave.void } : null
+    const keepLocalVoid = hasLocalData() && voidHasProgress(localVoid)
+            && !voidHasProgress(remote?.voidData ?? remote?.void)
 
     if (!remote) {
       // 库里没有：把本地已有数据（旧版本存档）迁进去，下次打开直接读库
@@ -967,15 +1251,22 @@ async function pullFromServer() {
       return
     }
     if (remoteTime > localTime) {
-      // 云端更新：采用云端
+      // 云端更新：采用云端（但旧档缺探险数据时保留本地探险进度）
       applyState(remote)
-      cave.cloud = true
-      writeLocal()
+      if (keepLocalVoid) cave.void = fillVoid(localVoid)
+      cave.cloud = !keepLocalVoid
+      if (keepLocalVoid) await pushToServer(true)
+      else writeLocal()
     } else if (localTime > remoteTime) {
       // 本地更新：上传覆盖
       await pushToServer()
     } else if (hasLocalData() && Number(cave.exp) > Number(remote.exp)) {
       // 时间戳相同（旧数据无时间戳）：修为更高者为准
+      await pushToServer(true)
+    } else if (keepLocalVoid) {
+      // 时间戳相同但云端缺探险数据：合并本地探险进度后补传
+      applyState(remote)
+      cave.void = fillVoid(localVoid)
       await pushToServer(true)
     } else {
       applyState(remote)
@@ -1371,9 +1662,38 @@ export function pillSellPrice(gradeIdx, quality) {
   const base = PILL_BASE_PRICE[Math.min(PILL_BASE_PRICE.length - 1, Math.max(0, Number(gradeIdx) || 0))]
   return sellPrice(base, quality)
 }
-/** 武器售价：档位基础价 × 品质系数 */
-export function weaponSellPrice(tier, quality) {
-  return sellPrice(weaponTierInfo(tier).base, quality)
+/**
+ * 武器当前等级的基础价：神兵取价格表对应等级，旧档武器回退旧档位基础价
+ * @param {object} w 背包武器对象
+ */
+export function weaponBasePrice(w) {
+  const info = godWeaponInfo(w && w.name)
+  if (info) {
+    const lv = clampWeaponLevel(w.level)
+    return info.prices[lv]
+  }
+  return weaponTierInfo(w && w.tier).base
+}
+
+/** 武器售价：异火恒古尺按 evolution 定价；其余按当前等级基础价 × 品质系数 */
+export function weaponSellPrice(w) {
+  if (isEvolved(w)) return Math.max(0, Math.floor(Number(w.evolvePrice) || 0))
+  return sellPrice(weaponBasePrice(w), w.quality)
+}
+
+/** 武器当前战力：神兵按当前基础价换算 × 品质系数；旧档沿用已存 power */
+export function weaponPower(w) {
+  if (isGodWeapon(w)) {
+    return Math.max(1, Math.round(weaponBasePrice(w) / POWER_PRICE_DIVISOR * qualityInfo(w.quality).mul))
+  }
+  return Math.max(0, Math.floor(Number(w.power) || 0))
+}
+
+/** 神兵战力计算（供 fillVoid 重载使用，字段尚未成形时按给定参数算） */
+export function weaponPowerOf(name, tier, level, quality) {
+  const info = godWeaponInfo(name)
+  const base = info ? info.prices[clampWeaponLevel(level)] : weaponTierInfo(tier).base
+  return Math.max(1, Math.round(base / POWER_PRICE_DIVISOR * qualityInfo(quality).mul))
 }
 
 /** 丹药入包（同名同品级同品质堆叠）；返回该物品引用 */
@@ -1387,15 +1707,19 @@ export function addPillToBag({ name, grade, gradeIdx, quality = 'common', count 
   return cave.void.bagPills.find((p) => p.id === id)
 }
 
-/** 武器入包（同名同档位同品质堆叠，战力按档位×品质计）；返回该物品引用 */
-export function addWeaponToBag({ name, tier = 'normal', quality = 'common', count = 1 }) {
+/** 武器入包（同名同档同品质同等级堆叠）；返回该物品引用 */
+export function addWeaponToBag({ name, from = '', tier = 'normal', quality = 'common', level = 0, count = 1 }) {
   const q = QUALITIES.some((x) => x.key === quality) ? quality : 'common'
-  const t = WEAPON_TIERS.some((w) => w.key === tier) ? tier : 'normal'
-  const power = Math.max(1, Math.round(weaponTierInfo(t).power * qualityInfo(q).mul))
-  const id = `${name}_${t}_${q}`
+  const info = godWeaponInfo(name)
+  // 神兵的档次/出处/等级以清单为权威，避免旧档脏数据
+  const t = info ? info.tier : (WEAPON_TIERS.some((w) => w.key === tier) ? tier : 'normal')
+  const f = from || (info ? info.from : '')
+  const lv = info ? clampWeaponLevel(level) : 0
+  const id = `${name}_${t}_${q}${info ? '_L' + lv : ''}`
+  const power = weaponPowerOf(name, t, lv, q)
   const found = cave.void.bagWeapons.find((p) => p.id === id)
   if (found) found.count += count
-  else cave.void.bagWeapons.push({ id, name, tier: t, quality: q, power, count, equipped: false })
+  else cave.void.bagWeapons.push({ id, name, from: f, tier: t, quality: q, level: lv, power, count, equipped: false })
   persist()
   return cave.void.bagWeapons.find((p) => p.id === id)
 }
@@ -1430,18 +1754,111 @@ export function sellWeapon(id) {
   if (w.equipped || cave.void.equippedWeaponId === id) {
     return { ok: false, msg: '此物已装备，请先卸下再出售', rare: false, price: 0 }
   }
-  const price = weaponSellPrice(w.tier, w.quality)
+  const price = weaponSellPrice(w)
   w.count -= 1
   if (w.count <= 0) cave.void.bagWeapons = cave.void.bagWeapons.filter((x) => x.id !== id)
   cave.stones += price
   persist()
-  const tierName = weaponTierInfo(w.tier).name
-  const unit = w.tier === 'fabao' ? '一件' : '一柄'
+  const lvName = isEvolved(w) ? '' : isGodWeapon(w) ? `· ${w.level}级` : ''
+  const tierName = isEvolved(w) ? '传世至宝' : isGodWeapon(w) ? '神兵' : weaponTierInfo(w.tier).name
   return {
     ok: true,
     price,
     rare: price >= RARE_SELL_THRESHOLD,
-    msg: `【售出${tierName}${w.name}${unit}，获得 ${price} 灵石】`
+    msg: `【售出${tierName}「${w.name}」${lvName}，获得 ${price} 灵石】`
+  }
+}
+
+/* ==================== 神兵淬炼 · 统一升级规则 ==================== */
+/**
+ * 淬炼当前与挑战目标武器（一次淬炼一柄；按堆叠扣 1 柄再入 1 柄升级后的）
+ * 成功：矿石耗尽 + 灵石全扣 + 等级+1 + 战力/售价同步上涨，品质保留
+ * 失败：灵石扣一半 + 矿石耗尽，等级不变
+ * 满级：不做任何消耗，返回巅峰提示
+ * @returns {{ok:boolean, success:boolean, full:boolean, msg:string, name:string,
+ *            level:number, rate:number, cost:object, lost:number, powerBefore:number,
+ *            powerAfter:number, priceBefore:number, priceAfter:number}}
+ */
+export function refineWeapon(id) {
+  const w = cave.void.bagWeapons.find((x) => x.id === id)
+  if (!w) return { ok: false, success: false, full: false, msg: '此物不在囊中' }
+  if (!isGodWeapon(w)) return { ok: false, success: false, full: false, msg: '此物非主角神兵，不可淬炼' }
+
+  const level = w.level
+  if (level >= WEAPON_MAX_LEVEL) {
+    return {
+      ok: false, success: false, full: true,
+      msg: `【${w.name}】已至巅峰之境，威能圆满，不可再淬炼。`,
+      name: w.name, level
+    }
+  }
+
+  const cost = FORGE_COSTS[w.tier] ? FORGE_COSTS[w.tier][level] : null
+  if (!cost) return { ok: false, success: false, full: false, msg: '淬炼配置缺失' }
+
+  const oreName = forgeOreName(cost.ore)
+  const haveOre = cave.void[cost.ore] || 0
+  if (haveOre < cost.count) {
+    return {
+      ok: false, success: false, full: false,
+      msg: `【${oreName}】不足 · 淬炼需 ${cost.count} 枚，现有 ${haveOre} 枚`,
+      name: w.name, level, rate: bonusRate(FORGE_RATES[level]), cost
+    }
+  }
+  if (cave.stones < cost.stones) {
+    return {
+      ok: false, success: false, full: false,
+      msg: `灵石不足 · 淬炼需 ◈${cost.stones}，囊中仅 ◈${cave.stones}`,
+      name: w.name, level, rate: bonusRate(FORGE_RATES[level]), cost
+    }
+  }
+
+  // 异火锻造加成叠加，封顶 95%
+  const rate = bonusRate(FORGE_RATES[level])
+  const powerBefore = weaponPower(w)
+  const priceBefore = weaponSellPrice(w)
+  const wasEquipped = !!(w.equipped || cave.void.equippedWeaponId === id)
+  const quality = w.quality
+  const name = w.name
+  const from = w.from
+  const tier = w.tier
+
+  // 矿石无论成败全部消耗
+  cave.void[cost.ore] = haveOre - cost.count
+  // 从堆叠移除一柄
+  w.count -= 1
+  if (w.count <= 0) cave.void.bagWeapons = cave.void.bagWeapons.filter((x) => x.id !== id)
+
+  if (Math.random() < rate) {
+    // 成功：灵石全额扣除，等级 +1
+    cave.stones -= cost.stones
+    if (wasEquipped) unequipWeapon(true)
+    const nw = addWeaponToBag({ name, from, tier, quality, level: level + 1, count: 1 })
+    if (wasEquipped) equipWeapon(nw.id)
+    persist()
+    return {
+      ok: true, success: true, full: false,
+      msg: `【${name}】震颤轰鸣，锋芒暴涨，淬炼成功！`,
+      name, level: nw.level, rate, cost,
+      powerBefore, powerAfter: weaponPower(nw),
+      priceBefore, priceAfter: weaponSellPrice(nw),
+      stonesCost: cost.stones, oreCost: { name: oreName, count: cost.count },
+      lost: 0
+    }
+  }
+
+  // 失败：灵石扣一半（向下取整），等级不变
+  const lost = Math.floor(cost.stones / 2)
+  cave.stones -= lost
+  persist()
+  return {
+    ok: true, success: false, full: false,
+    msg: `【${name}】淬炼失败，火光散尽，部分材料消散，等级未变。`,
+    name, level, rate, cost,
+    powerBefore, powerAfter: powerBefore,
+    priceBefore, priceAfter: priceBefore,
+    stonesCost: lost, oreCost: { name: oreName, count: cost.count },
+    lost
   }
 }
 
@@ -1477,9 +1894,12 @@ export function equipWeapon(id) {
   unequipWeapon(true)
   w.equipped = true
   cave.void.equippedWeaponId = id
-  cave.void.zhanli += w.power
+  const power = weaponPower(w)
+  w.power = power
+  cave.void.zhanli += power
   persist()
-  return { ok: true, msg: `已装备${weaponTierInfo(w.tier).name}「${w.name}」· 战力 +${w.power}` }
+  const lvName = isGodWeapon(w) ? `· ${w.level}级` : ''
+  return { ok: true, msg: `已装备「${w.name}」${lvName} · 战力 +${power}` }
 }
 
 /** 卸下当前武器（silent=true 时不返回提示，供装备替换内部调用） */
@@ -1489,7 +1909,7 @@ export function unequipWeapon(silent = false) {
   const w = cave.void.bagWeapons.find((x) => x.id === id)
   if (w) {
     w.equipped = false
-    cave.void.zhanli = Math.max(0, cave.void.zhanli - w.power)
+    cave.void.zhanli = Math.max(0, cave.void.zhanli - weaponPower(w))
   }
   cave.void.equippedWeaponId = ''
   persist()

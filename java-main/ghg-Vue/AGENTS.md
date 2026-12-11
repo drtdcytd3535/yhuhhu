@@ -157,3 +157,39 @@ D:\ghg-Vue-backup\
 - **未改**：`FAV_EXP`(5000 收入藏书阁)、`HISTORY_EXP`(15 首次研读)、本尊页 GOD_REALMS 突破体系（该页无战力字段）。
 - **构建**：前端 `npm run build`；后端 **Git Bash 下 `./mvnw` 会因路径转换报 `classworlds` 找不到**，改用 PowerShell 原生 `.\mvnw.cmd -o -B -DskipTests compile` 或 `run-backend.bat`，devtools 会自动重启。
 - **预览**：前端 5174（`?preview=home` 看入场特效、`?preview=benzun` 看本尊）、后端 8081；正式启动仍用 `start.bat`。
+
+## 9. 2026-12-11 探险存档落库修复
+
+- **病根**：`useCave.js` 快照写 `void`，`CaveState` record 字段名是 `voidData`（Java 不能拿 `void` 当标识符），Jackson 对不上 → `t_cave.void_json` 一直是 `{}`，探险进度只存了 localStorage。
+- **修复**：快照改发 `voidData`；`applyState` 同时兼容 `voidData` / `void`；`CaveState.voidData` 加 `@JsonAlias("void")` 兼容旧客户端。
+- **旧档迁移**：`pullFromServer` 若发现「本地有探险进度、云端 void_json 为空」，保留本地探险数据并按最新时间戳回写云端；刷新页面即自动迁移，不用手动导数据。
+- 探测办法：`SELECT username, LEFT(void_json,120) FROM t_cave;` 若全是 `{}` 即为该问题。
+
+## 10. 域外面板布局（2026-12-11）
+- `VoidPanel.vue` 左侧 `.vd-side` 只放状态 / 行囊 / 材料三块；「虚空工坊」（丹炉炼丹、锻台铸器、凝神养魂、灵魂突破）已移到右侧 `.vd-main`，紧跟「域外虚空·域外前行」下方。
+- 工坊按钮在宽区用 `.vd-main .work-grid` 四列铺开，≤900px 回落两列；`.vd-main` 与 `.vd-side` 同为 flex 纵向 + gap 16px。
+
+## 11. 丹炉弹窗界面重排（2026-12-11）
+- `VoidPanel.vue` 丹炉弹窗：顶部改为三指标块（`.alch-stats` 熟练度 / 灵魂境界 / 灵魂力，灵魂力带 `.as-bar` 细进度条，`soulPowerPct` 计算）；灵魂境界说明移到弹窗底部小字。
+- 卡片统一三段式：第一行品级色块 + 丹名 + 成丹率，第二行 `costParts()` 消耗短标签，第三行 `pillBtnText()` 炼制/锁定按钮（未解锁写明缺口，替换旧重复说明行）。
+- 状态由 `pillState(p)` 返回 `ready/locked/poor`，`gradeTone(p)` 返回白/青/紫/金品阶色，`isHighGrade(p)`（七品+）加淡紫光效；卡片按状态上色而非按品级。
+- 判定口径与 `refine()` 一致：灵魂境界 → 熟练度 → 灵魂力 → 材料；升灵额外灵魂力不足仍走炸鼎剧情（不禁用按钮）。
+- 细节：`.alch-modal` 细暗滚动条、深墨蓝渐变+暗纹背景、悬浮描边提亮+上浮；`npm run build` 通过。
+
+## 12. 锻台铸器 → 神兵淬炼体系（2026-12-11，纯前端规则，后端零改动）
+- 落点：`useCave.js`（数据+逻辑）、`VoidPanel.vue`（铸造+淬炼弹窗+背包行+矿石格）、`SellPanel.vue`（等级/出处+售价）。`t_cave.void_json` 透明存取，后端不用动。
+- **12 把神兵** `GOD_WEAPONS`（name/from/tier=low|mid|high/prices[6] 各级基础价）；`isGodWeapon(w)` 按 name 判定。堆叠 id = `name_tier_quality_L{level}`（旧档武器无 L 段，仅装备/出售不淬炼）。
+- 售价 `weaponSellPrice(w)`=当前等级基础价×品质系数（签名已改，传武器对象）；战力 `weaponPower(w)`=round(基础价/25×品质系数)，常量 `POWER_PRICE_DIVISOR=25`。
+- 成功率 `FORGE_RATES=[.9,.8,.65,.5,.35]`（索引=当前等级）；消耗 `FORGE_COSTS`（三档×5级，{ore,count,stones}）；矿石 `FORGE_ORES`=陨铁/陨铁精/玄铁精/天外玄铁，已进 `genVoid()` 与材料铺（坊市可买）。
+- 淬炼 `refineWeapon(id)`：满5级巅峰零消耗；成功矿石+灵石全扣、等级+1、战力售价涨、品质保留；失败矿石全扣+灵石折半、等级不变。装备中的武器淬炼会先卸后升再装。
+- 铸器 `craftForge` 保留星陨矿石×3/70% 门槛，产出改为 12 神兵随机+随机品质+0级（rollQuality）。淬炼弹窗 `.forge-modal`，背包按钮 `openRefine(w)`。
+- 验证：`vite build` 通过 + Node 自测 31 项全绿。
+
+## 13. 异火系统（2026-12-11，纯前端规则，后端零改动）
+- 落点：`useCave.js`（数据+逻辑）、`VoidPanel.vue`（图鉴/收服/回火/特效/进化）、`SellPanel.vue`（传世至宝展示）。仍走 void_json。
+- **23 朵异火** `YIHUO`（rank/name/color/tier/ico/desc）；`void.yihuo` 存已收排名数组。`gainYihuo(rank)` 收录，集齐 2–23 共 22 朵自动凝练帝炎(rank1)。
+- 加成：顶级 5%/中上 3%/普通 1.5%，帝炎取顶级×2=10%；`bonusRate(base)` 封顶 `SUCCESS_CAP=0.95`。已接入炼丹 refine、铸器 CRAFT_RATE、淬炼 FORGE_RATES。
+- 异火现世：`roam()` 7% 概率（未集齐时），`tryCaptureFire` 耗灵魂力判定收服；炼丹 5%/铸器 6% 回火 `tryFireRebirth`。
+- 进化 `evolveWeapon(id)`：玄重尺+集齐 23 朵→异火恒古尺（`evolved`+`evolvePrice`），战力×2.5、售价=当前级基础价×5×品质；传世至宝不可淬炼。**坑**：`evolveWeapon` 里 `isEvolved` 判断须在 `name==='玄重尺'` 之前。
+- 全屏特效 `triggerFireFx(kind)` 用纯 CSS 火焰动画（`.yh-fx`），帝炎凝练/进化触发；图鉴弹窗 `yihuoBook`，工坊有入口条。
+- 验证：`vite build` 通过 + Node 自测 36 项全绿。

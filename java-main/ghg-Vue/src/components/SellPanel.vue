@@ -49,15 +49,19 @@
           :class="'q-' + w.quality"
         >
           <div class="spc-head">
-            <span class="spc-grade">{{ weaponTierInfo(w.tier).name }}</span>
+            <span class="spc-grade" :class="{ legendary: isEvolved(w) }">{{ isEvolved(w) ? '传世至宝' : isGodWeapon(w) ? '神兵' : weaponTierInfo(w.tier).name }}</span>
             <span class="spc-quality" :style="{ color: qualityInfo(w.quality).color, borderColor: qualityInfo(w.quality).color }">
               {{ qualityInfo(w.quality).name }}
             </span>
           </div>
-          <h3 class="spc-name">{{ w.name }}</h3>
-          <p class="spc-meta">战力 +{{ w.power }} · 持有 ×{{ w.count }}</p>
+          <h3 class="spc-name">
+            {{ w.name }}
+            <em v-if="isGodWeapon(w)" class="spc-lv" :class="{ peak: w.level >= WEAPON_MAX_LEVEL }">{{ w.level >= WEAPON_MAX_LEVEL ? '巅峰' : w.level + '级' }}</em>
+            <em v-if="isEvolved(w)" class="spc-lv evolved">万火</em>
+          </h3>
+          <p class="spc-meta">{{ w.from ? w.from + ' · ' : '' }}战力 +{{ weaponPower(w) }} · 持有 ×{{ w.count }}</p>
           <div class="spc-foot">
-            <span class="spc-price">◈ {{ weaponSellPrice(w.tier, w.quality) }}</span>
+            <span class="spc-price">◈ {{ weaponSellPrice(w) }}</span>
             <div class="spc-acts">
               <button
                 v-if="!w.equipped"
@@ -134,11 +138,15 @@ import {
   cave,
   QUALITIES,
   WEAPON_TIERS,
+  WEAPON_MAX_LEVEL,
   STORE_MATERIALS,
   RARE_SELL_THRESHOLD,
   STONE_MEDITATE_COST,
   qualityInfo,
   weaponTierInfo,
+  isGodWeapon,
+  isEvolved,
+  weaponPower,
   pillSellPrice,
   weaponSellPrice,
   sellPill,
@@ -203,8 +211,10 @@ function onSellWeapon(w) {
     toast('此物已装备，请先卸下再出售')
     return
   }
-  const price = weaponSellPrice(w.tier, w.quality)
-  const preview = `${weaponTierInfo(w.tier).name}「${w.name}」（${qualityInfo(w.quality).name}）· 售价 ◈ ${price}`
+  const price = weaponSellPrice(w)
+  const lv = isEvolved(w) ? '' : isGodWeapon(w) ? ` · ${w.level}级` : ''
+  const grade = isEvolved(w) ? '传世至宝' : isGodWeapon(w) ? '神兵' : weaponTierInfo(w.tier).name
+  const preview = `${grade}「${w.name}」${lv}（${qualityInfo(w.quality).name}）· 售价 ◈ ${price}`
   sellWithCheck(preview, price, () => {
     const r = sellWeapon(w.id)
     toast(r.msg)
@@ -298,6 +308,22 @@ function onMeditate() { toast(meditateWithStones().msg) }
   color: #e8d9b0;
   font-weight: 400;
 }
+.spc-lv {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid rgba(111, 233, 255, 0.45);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.5px;
+  color: #6fe9ff;
+  vertical-align: middle;
+}
+.spc-lv.peak { border-color: rgba(232, 198, 107, 0.7); color: var(--gold); }
+.spc-lv.evolved { border-color: rgba(255, 140, 90, 0.75); color: #ffb08a; background: rgba(255, 120, 60, 0.12); }
+.spc-grade.legendary { color: #ffb08a; text-shadow: 0 0 10px rgba(255, 120, 60, 0.45); }
 .spc-meta { margin-top: 6px; font-size: 12px; color: #8f9bc0; }
 
 .spc-foot {

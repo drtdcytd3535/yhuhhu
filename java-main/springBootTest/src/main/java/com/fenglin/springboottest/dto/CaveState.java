@@ -1,5 +1,7 @@
 package com.fenglin.springboottest.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 import java.util.List;
 import java.util.Map;
 
@@ -20,7 +22,8 @@ public record CaveState(
         String signDate,
         String trainDate,
         Integer trainExp,
-        Map<String, Object> voidData,
+        /** 探险（域外虚空漫游）存档；兼容旧前端提交的 void 键名 */
+        @JsonAlias("void") Map<String, Object> voidData,
         Long savedAt
 ) {
 }
