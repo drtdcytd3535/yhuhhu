@@ -245,7 +245,7 @@
               <span class="wb-cost">九品丹方 · 熟练度解锁</span>
               <span class="wb-gain">成丹入囊 · 可服用可出售</span>
             </button>
-            <button class="work-btn" :disabled="cave.void.stone < FORGE_COST" @click="craftForge">
+            <button class="work-btn" :disabled="cave.void.stone < FORGE_COST" @click="openFirePick('craft', null)">
               <span class="wb-name">锻台铸器</span>
               <span class="wb-cost">消耗星陨矿石 ×{{ FORGE_COST }}</span>
               <span class="wb-gain">随机神兵 · 可装备可淬炼可出售</span>
@@ -266,7 +266,7 @@
             <span class="ye-flame">🔥</span>
             <span class="ye-main">
               <span class="ye-name">异火图鉴 · 万火之册</span>
-              <span class="ye-progress">已收 {{ yihuoCount() }} / {{ YIHUO.length }} · 炼丹 +{{ Math.round(yihuoBonus() * 100) }}% / 锻造 +{{ Math.round(yihuoBonus() * 100) }}%</span>
+              <span class="ye-progress">已收 {{ yihuoCount() }} / {{ YIHUO.length }} · 当前炉火【{{ fireCurName }}】丹/锻 +{{ Math.round(selectedFireBonus() * 100) }}%</span>
               <span class="ye-bar"><i :style="{ width: yihuoPct + '%' }"></i></span>
             </span>
             <span class="ye-go">{{ yihuoAll() ? '万火归一' : '查看' }} ›</span>
@@ -301,7 +301,7 @@
               @click="chooseOption(i)"
             >
               {{ o.label }}
-              <em v-if="o.kind === 'yihuo'" class="enc-btn-sub">灵魂力 -{{ o.soulCost }} · 收服率 {{ Math.round(o.chance * 100) }}%</em>
+              <em v-if="o.kind === 'yihuo'" class="enc-btn-sub">灵魂力 -{{ o.soulCost }} · 收服率 {{ Math.round(o.chance * 100) }}%<span v-if="o.chanceBonus > 0">（基础 {{ Math.round(o.chanceBase * 100) }}% + 焚决 {{ Math.round(o.chanceBonus * 100) }}%）</span></em>
             </button>
             <button class="enc-btn leave" @click="closeEnc">收束心神 · 离去</button>
           </div>
@@ -364,7 +364,13 @@
               <div class="ar-line1">
                 <span class="ar-grade">{{ p.grade }}</span>
                 <span class="ar-name">{{ p.name }}</span>
-                <span class="ar-rate">成丹率 {{ Math.round(bonusRate(p.rate) * 100) }}%<em v-if="yihuoBonus() > 0" class="ar-firebonus"> +火</em></span>
+                <span
+                  v-if="currentFireInfo()"
+                  class="ar-firemark"
+                  :style="{ color: currentFireInfo().hex, textShadow: '0 0 9px ' + currentFireInfo().hex }"
+                  :title="'本炉火：' + currentFireInfo().name"
+                >{{ currentFireInfo().ico }}</span>
+                <span class="ar-rate">成丹率 {{ Math.round(bonusRate(p.rate, p) * 100) }}%<em v-if="selectedFireBonus() > 0" class="ar-firebonus"> +火</em><em v-if="hasDanyun(p)" class="ar-danyun"> 丹韵</em></span>
               </div>
               <div class="ar-line2">
                 <span v-for="(c, i) in costParts(p)" :key="i" class="ar-cost">{{ c }}</span>
@@ -374,7 +380,7 @@
                   class="ar-btn"
                   :class="pillState(p)"
                   :disabled="pillState(p) !== 'ready'"
-                  @click="refine(p)"
+                  @click="openFirePick('pill', p)"
                 >{{ pillBtnText(p) }}</button>
               </div>
             </div>
@@ -430,6 +436,17 @@
                 </div>
               </div>
 
+              <!-- 本炉火 -->
+              <div class="forge-fire">
+                <span class="ff-label">本炉火</span>
+                <button class="ff-pick" @click="openFirePick('forge', null)">
+                  <span v-if="currentFireInfo()" class="ff-ico" :style="{ color: currentFireInfo().hex, textShadow: '0 0 8px ' + currentFireInfo().hex }">{{ currentFireInfo().ico }}</span>
+                  <b :style="currentFireInfo() ? { color: currentFireInfo().hex } : {}">{{ fireCurName }}</b>
+                  <em v-if="selectedFireBonus() > 0">+{{ Math.round(selectedFireBonus() * 100) }}%</em>
+                  <span class="ff-change">换火 ▸</span>
+                </button>
+              </div>
+
               <!-- 成功率 -->
               <div class="forge-rate">
                 <span class="fr-label">淬炼成功率</span>
@@ -455,10 +472,86 @@
                 class="forge-btn"
                 :class="{ disabled: !forgeCanAfford }"
                 :disabled="!forgeCanAfford"
-                @click="doRefine"
+                @click="openFirePick('forge', null)"
               >{{ forgeCanAfford ? '开 炉 淬 炼' : '材料 / 灵石不足' }}</button>
             </template>
           </template>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 选火面板（炼丹 / 淬炼 / 铸器 共用） ================= -->
+    <transition name="fade">
+      <div v-if="firePick.open" class="vd-mask fp-mask" @click.self="closeFirePick">
+        <div class="vd-modal fp-modal">
+          <div class="fp-head">
+            <h3 class="fp-title">择 <span class="at-dot">·</span> 本 炉 之 火</h3>
+            <p class="fp-sub">同一时间只烧一朵异火 · 不叠加 · 榜位越高加成越强（封顶 {{ Math.round(SUCCESS_CAP * 100) }}%）</p>
+          </div>
+
+          <div class="fp-body">
+            <!-- 帝炎：置顶 · 金框 -->
+            <div
+              class="fp-featured"
+              :class="{ owned: fireDiyanOwned, locked: !fireDiyanOwned, sel: selectedFire === 1 }"
+              @click="pickFire(1)"
+            >
+              <span class="fpf-crown">帝</span>
+              <span class="fpf-ico" :style="{ color: fireDiyan.hex, textShadow: '0 0 14px ' + fireDiyan.hex }">{{ fireDiyan.ico }}</span>
+              <span class="fpf-info">
+                <b class="fpf-name">帝炎 <em>异火榜第一</em></b>
+                <small class="fpf-tip">{{ fireDiyanOwned ? fireDiyan.tip : '帝炎待凝 · 需先集齐其余二十二种异火' }}</small>
+              </span>
+              <span class="fpf-bonus">+{{ Math.round(fireDiyan.refineBonus * 100) }}%</span>
+              <span class="fpf-status">{{ fireDiyanOwned ? '已收录' : '未收录 · 锁定' }}</span>
+            </div>
+
+            <!-- 分组 -->
+            <div v-for="g in firePickGroups" :key="g.key" class="fp-group">
+              <div class="fp-group-title"><i :style="{ background: g.color }"></i>{{ g.label }}</div>
+              <div class="fp-grid">
+                <div
+                  v-for="f in g.fires" :key="f.rank"
+                  class="fp-card"
+                  :class="['tier-' + f.tier, { owned: canSelectFire(f), locked: !canSelectFire(f), sel: selectedFire === f.rank }]"
+                  @click="pickFire(f.rank)"
+                >
+                  <span class="fpc-ico" :style="{ color: f.hex, textShadow: '0 0 10px ' + f.hex }">{{ f.ico }}</span>
+                  <span class="fpc-name">{{ f.name }}</span>
+                  <span class="fpc-bonus">+{{ Math.round(f.refineBonus * 100) }}%</span>
+                  <span class="fpc-status">{{ canSelectFire(f) ? '已收录' : '未收录 · 锁定' }}</span>
+                  <span class="fpc-tip">{{ canSelectFire(f) ? f.tip : '尚未收录 · 暂不可用' }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 凡火 -->
+            <div class="fp-group">
+              <div class="fp-group-title"><i style="background: #7a7f96"></i>凡火</div>
+              <div class="fp-grid">
+                <div class="fp-card fp-common" :class="{ sel: selectedFire === 0 }" @click="pickFire(0)">
+                  <span class="fpc-ico">♨</span>
+                  <span class="fpc-name">凡火</span>
+                  <span class="fpc-bonus">+0%</span>
+                  <span class="fpc-status">无额外加成</span>
+                  <span class="fpc-tip">普通丹火 · 无额外加成</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fp-footer">
+            <p class="fp-confirm">
+              本次以 <b :style="{ color: fireCurColor }">【{{ fireCurName }}】</b> 为炉火，{{ firePick.mode === 'pill' ? '炼丹' : '淬炼' }}成功率
+              <b class="green">+{{ Math.round(fireCurBonus * 100) }}%</b>，最终 <b class="green">{{ fireFinalRate }}%</b>，是否开炉？
+            </p>
+            <p v-if="fireDanyun" class="fp-danyun">丹韵加成已生效 · 顶级异火驾驭高品丹，丹成自带异象。</p>
+            <p v-if="fireWeak" class="fp-weak">此火性尚弱，炼此高阶丹药恐有不稳，成功率偏低。</p>
+            <div class="fp-actions">
+              <button class="fp-cancel" @click="closeFirePick">再 想 想</button>
+              <button class="fp-ok" @click="confirmFirePick">确 认 开 炉</button>
+            </div>
+          </div>
         </div>
       </div>
     </transition>
@@ -471,7 +564,24 @@
             <h3 class="yh-title"><span class="yh-fire">🔥</span> 异火图鉴 <span class="yh-sub">· 斗破异火榜</span></h3>
             <p class="yh-count">已收 <b>{{ yihuoCount() }}</b> / {{ YIHUO.length }} <span class="yh-pct">{{ yihuoPct }}%</span></p>
             <span class="yh-bar"><i :style="{ width: yihuoPct + '%' }"></i></span>
-            <p class="yh-bonus">当前异火加持 · 炼丹 <b>+{{ Math.round(yihuoBonus() * 100) }}%</b> / 锻造 <b>+{{ Math.round(yihuoBonus() * 100) }}%</b><em>（封顶 {{ Math.round(SUCCESS_CAP * 100) }}%）</em></p>
+            <p class="yh-bonus">本炉火【{{ fireCurName }}】· 炼丹/锻造 <b>+{{ Math.round(selectedFireBonus() * 100) }}%</b><em>（单朵加成，封顶 {{ Math.round(SUCCESS_CAP * 100) }}%）</em></p>
+          </div>
+
+          <!-- 焚决 · 斗帝功法（只增幅收服异火，不改异火丹/锻加成） -->
+          <div class="fj-panel">
+            <div class="fj-top">
+              <span class="fj-sigil">焚</span>
+              <div class="fj-meta">
+                <span class="fj-name">焚决 · {{ hasFenjue() ? fenjueInfo().grade : '未习得' }}</span>
+                <span class="fj-desc">斗帝功法 · 只增幅收服异火，不改异火丹/锻加成</span>
+              </div>
+              <button v-if="!hasFenjue()" class="fj-learn" @click="doLearnFenjue">习得焚决</button>
+              <span v-else class="fj-badge">收服 +{{ Math.round(fenjueBonus() * 100) }}%</span>
+            </div>
+            <div class="fj-lvbar"><i v-for="n in 10" :key="n" class="fj-seg" :class="{ on: n <= fenjueLevel() }"></i></div>
+            <p class="fj-state">焚决等级 {{ fenjueLevel() }} / 10<template v-if="hasFenjue()"> · 收服异火加成 <b>+{{ Math.round(fenjueBonus() * 100) }}%</b></template></p>
+            <p v-if="fenjueNext()" class="fj-next">下一层【{{ fenjueNext().grade }} · +{{ Math.round(fenjueNext().bonus * 100) }}%】条件：{{ fenjueNext().cond }}</p>
+            <p v-else class="fj-max">焚决圆满 · 万火臣服，收服异火增幅抵达上限（+40%）</p>
           </div>
 
           <div class="yh-grid">
@@ -578,17 +688,32 @@ import {
   isGodWeapon,
   // 异火系统
   YIHUO,
-  YIHUO_TIER_BONUS,
   SUCCESS_CAP,
+  selectedFire,
+  selectFire,
+  currentFireInfo,
+  selectedFireBonus,
+  refineBonusFor,
+  hasDanyun,
+  isWeakFire,
   yihuoInfo,
   yihuoCount,
   yihuoCountExceptDiyan,
   hasYihuo,
   diyanReady,
-  yihuoBonus,
+  yihuoBonusOf,
   yihuoAll,
   bonusRate,
   gainYihuo,
+  FENJUE_LEVELS,
+  hasFenjue,
+  fenjueLevel,
+  fenjueInfo,
+  fenjueNext,
+  fenjueBonus,
+  fireCatchBase,
+  fireFinalChance,
+  learnFenjue,
   EVOLVED_NAME,
   isEvolved,
   evolveWeapon,
@@ -1227,6 +1352,57 @@ const soulPowerPct = computed(() => {
 function openAlch() { alch.open = true }
 function closeAlch() { alch.open = false }
 
+/* ==================== 选火面板（炼丹 / 淬炼 / 铸器 共用） ==================== */
+const firePick = reactive({ open: false, mode: 'pill', pill: null })  // mode: pill | forge | craft
+/** 分组：顶级(1-5) / 中上(6-12) / 普通(13-23)，帝炎单列置顶 */
+const firePickGroups = computed(() => [
+  { key: 'top', label: '顶级异火 · 一至五', color: '#ffcf8a', fires: YIHUO.filter((f) => f.rank >= 2 && f.rank <= 5) },
+  { key: 'upper', label: '中上异火 · 六至十二', color: '#c9a6ff', fires: YIHUO.filter((f) => f.rank >= 6 && f.rank <= 12) },
+  { key: 'normal', label: '普通异火 · 十三至二十三', color: '#6fe9ff', fires: YIHUO.filter((f) => f.rank >= 13 && f.rank <= 23) }
+])
+const fireDiyan = computed(() => yihuoInfo(1))
+const fireDiyanOwned = computed(() => diyanReady())
+/** 该朵是否可选（已收录）；帝炎以凝练状态为准 */
+function canSelectFire(f) { return f.rank === 1 ? diyanReady() : hasYihuo(f.rank) }
+/** 打开选火面板：记录本次用途与目标丹药 */
+function openFirePick(mode, pill) {
+  firePick.mode = mode
+  firePick.pill = pill || null
+  firePick.open = true
+}
+function closeFirePick() { firePick.open = false }
+/** 点选一朵火：未收录则提示锁定，已收录写入 select_huohuo */
+function pickFire(rank) {
+  const r = selectFire(rank)
+  if (!r.ok) { toast(r.msg); return }
+  toast(rank === 0 ? '本炉火已择【凡火】· 无额外加成' : `本炉火已择【${currentFireInfo().name}】· 丹/锻 +${Math.round(currentFireInfo().refineBonus * 100)}%`)
+}
+/** 当前炉火信息（面板底部确认提示用） */
+const fireCur = computed(() => currentFireInfo())
+const fireCurName = computed(() => fireCur.value ? fireCur.value.name : '凡火')
+const fireCurColor = computed(() => fireCur.value ? fireCur.value.hex : '#d9c8ff')
+/** 本次加成（含丹韵），锻造/铸器只取所选火加成 */
+const fireCurBonus = computed(() => refineBonusFor(firePick.mode === 'pill' ? firePick.pill : null))
+/** 最终成功率（封顶 95%）：按用途取基础率 */
+const fireFinalRate = computed(() => {
+  let base = 0
+  if (firePick.mode === 'pill') base = firePick.pill ? firePick.pill.rate : 0
+  else if (firePick.mode === 'forge') base = forgeTarget.value && forgeTarget.value.level < WEAPON_MAX_LEVEL ? FORGE_RATES[forgeTarget.value.level] : 0
+  else if (firePick.mode === 'craft') base = CRAFT_RATE
+  return Math.round(Math.min(SUCCESS_CAP, base + fireCurBonus.value) * 100)
+})
+/** 顶级火炼高品丹的丹韵提示 / 低品火炼高品丹的心火不足提示（仅炼丹） */
+const fireDanyun = computed(() => firePick.mode === 'pill' && hasDanyun(firePick.pill))
+const fireWeak = computed(() => firePick.mode === 'pill' && isWeakFire(firePick.pill))
+/** 确认开炉：关闭面板并把选择落到各自的炼制流程 */
+function confirmFirePick() {
+  const { mode, pill } = firePick
+  firePick.open = false
+  if (mode === 'pill') refine(pill)
+  else if (mode === 'forge') doRefine()
+  else if (mode === 'craft') craftForge()
+}
+
 /** 丹方是否已解锁（丹道熟练度达标） */
 function pillUnlocked(p) { return cave.void.danExp >= p.needExp }
 /** 灵魂境界是否够炼此丹（八品灵境 / 九品天境 / 帝品帝境） */
@@ -1545,8 +1721,8 @@ function refine(p) {
   cave.void.tatianSui -= (p.cost.tatianSui || 0)
   cave.void.soulPower = Math.max(0, cave.void.soulPower - needSoul)
 
-  // 2) 成丹率判定（叠加异火加成，封顶 95%）：炸炉则丹火反噬，扣灵魂力，严重时神魂受损
-  const refineRate = bonusRate(p.rate)
+  // 2) 成丹率判定（本炉火加成 + 丹韵，封顶 95%）：炸炉则丹火反噬，扣灵魂力，严重时神魂受损
+  const refineRate = bonusRate(p.rate, p)
   if (Math.random() >= refineRate) {
     const backlash = 3 + p.needSoul * 4 + Math.floor(Math.random() * 4)
     cave.void.soulPower = Math.max(0, cave.void.soulPower - backlash)
@@ -1555,9 +1731,9 @@ function refine(p) {
     persistCave()
     openResult({
       tag: `丹炉 · ${p.name} · 炸炉`,
-      text: p.burst,
+      text: `火性不稳，丹炉一震，丹药化为飞灰。${p.burst}`,
       hint: `灵魂力 -${needSoul} · 丹火反噬灵魂力 -${backlash}${damaged ? ' · 神魂受损，灵魂力获取减半' : ''} · 材料尽损`,
-      extra: damaged ? '【神魂遭凶念侵蚀，灵魂力受损，需静养恢复】' : '',
+      extra: damaged ? '【神魂遭凶念侵蚀，灵魂力受损，需静养恢复】' : (isWeakFire(p) ? '【此火性尚弱，驾驭高阶丹药不稳，丹炉崩裂】' : ''),
       bad: true
     })
     return
@@ -1685,7 +1861,7 @@ const forgeTarget = computed(() => cave.void.bagWeapons.find((x) => x.id === for
 /** 当前等级的淬炼成功率（0→1 … 4→5）；满级为 100（仅展示用） */
 const forgeRate = computed(() =>
   forgeTarget.value && forgeTarget.value.level < WEAPON_MAX_LEVEL
-    ? FORGE_RATES[forgeTarget.value.level]
+    ? bonusRate(FORGE_RATES[forgeTarget.value.level])
     : 1
 )
 /** 当前等级的升级消耗 */
@@ -1817,7 +1993,8 @@ const FIRE_EVENT = {
     return {
       name: f.name, rank, text: `虚空深处一缕异火摇曳，天地灵气向它汇聚——正是异火榜第 ${rank} ・${f.name}（${f.color}）。可强压神魂尝试收服。`,
       options: [
-        { label: '尝试收服', kind: 'yihuo', rank, soulCost: 10 + rank, chance: Math.max(0.25, 0.85 - rank * 0.025),
+        { label: '尝试收服', kind: 'yihuo', rank, soulCost: 10 + rank,
+          chance: fireFinalChance(rank), chanceBase: fireCatchBase(rank), chanceBonus: fenjueBonus(),
           text: `你凝神逼出灵魂力，向那缕${f.name}探手抓去……` },
         { label: '不敢强收', kind: 'leave', text: '异火威压太过恐怖，你记下方位，暂时退去。', fx: {} }
       ]
@@ -1829,29 +2006,43 @@ const FIRE_EVENT = {
 function tryCaptureFire(o) {
   const f = yihuoInfo(o.rank)
   const cost = o.soulCost
+  const withFj = hasFenjue()
   if (cave.void.soulPower < cost) {
     openResult({ tag: '收服异火', text: `灵魂力不足（需 ${cost}），难以靠近${f.name}。`, bad: true })
     closeEnc()
     return
   }
   cave.void.soulPower -= cost
+  // 收服概率 = 该朵基础概率 + 焚决加成（封顶100%）；焚决只作用于收服，不改异火丹/锻加成
+  const chancePart = `收服率 ${Math.round((o.chance || 0) * 100)}%（基础 ${Math.round((o.chanceBase ?? o.chance ?? 0) * 100)}%${(o.chanceBonus || 0) > 0 ? ` + 焚决 ${Math.round(o.chanceBonus * 100)}%` : ''}）`
   if (Math.random() < o.chance) {
     const g = gainYihuo(o.rank)
     persistCave()
+    // 焚决升级提示（逐级，可连升；满级另用巅峰文案）
+    let upTip = ''
+    if (g.fenjueUp) {
+      upTip = g.fenjueUp >= 10
+        ? '焚决登临巅峰，万火臣服！收服异火增幅抵达上限。'
+        : `焚决再进一步，收服异火的力量更强！（第 ${g.fenjueUp} 层 · ${FENJUE_LEVELS[g.fenjueUp].grade}）`
+    }
+    const okText = withFj ? '焚决运转，你顺利收服此异火！' : '你耗费心力，成功收服异火！'
     if (g.diyan) {
       triggerFireFx('diyan')
       openResult({ tag: '异火收服 · 帝炎凝练', text: '二十二火归一，帝炎自火库中升腾，万火俯首！',
-        hint: `灵魂力 -${cost} · 帝炎加成：炼丹 +10%、锻造 +10%`, extra: '【全屏异火特效已触发】' })
+        hint: `灵魂力 -${cost} · ${chancePart} · 帝炎炼丹/锻造加成 +${Math.round(yihuoBonusOf(1) * 100)}%（择其为炉火时生效）`,
+        extra: (upTip ? upTip + ' ' : '') + '【全屏异火特效已触发】' })
     } else {
-      openResult({ tag: `异火收服 · 第${o.rank}`, text: g.msg,
-        hint: `灵魂力 -${cost} · 当前异火加持：炼丹 +${Math.round(yihuoBonus() * 100)}%、锻造 +${Math.round(yihuoBonus() * 100)}%` })
+      openResult({ tag: `异火收服 · 第${o.rank}`, text: okText,
+        hint: `灵魂力 -${cost} · ${chancePart} · ${g.msg} · ${f.name}炼丹/锻造加成 +${Math.round(yihuoBonusOf(o.rank) * 100)}%（择其为炉火时生效）`,
+        extra: upTip })
     }
   } else {
     const loss = Math.min(cave.void.soulPower, 3 + Math.floor(Math.random() * 4))
     cave.void.soulPower -= loss
     persistCave()
-    openResult({ tag: '收服异火 · 失败', text: '异火暴烈反噬，你强压下火毒，此番未能收服。',
-      hint: `灵魂力 -${cost + loss} · ${f.name}遁入虚空深处`, bad: true })
+    const failText = withFj ? '焚决增幅之下，依旧没能降服异火，它遁走了。' : '异火狂暴无比，你无力收服，它消散离去。'
+    openResult({ tag: '收服异火 · 失败', text: failText,
+      hint: `灵魂力 -${cost + loss} · ${chancePart} · ${f.name}遁入虚空深处`, bad: true })
   }
   closeEnc()
 }
@@ -1860,15 +2051,23 @@ function tryCaptureFire(o) {
 const yihuoBook = reactive({ open: false })
 function openYihuoBook() { yihuoBook.open = true }
 function closeYihuoBook() { yihuoBook.open = false }
+/** 习得焚决（焚决任务）：仅一次，初次习得为 1 级黄阶低级 */
+function doLearnFenjue() {
+  const r = learnFenjue()
+  if (!r.ok) { toast(r.msg); return }
+  persistCave()
+  closeYihuoBook()
+  openResult({ tag: '焚决 · 习得', text: r.msg,
+    hint: `焚决第 ${r.level} 层 · ${FENJUE_LEVELS[r.level].grade} · 收服异火 +${Math.round(FENJUE_LEVELS[r.level].bonus * 100)}%`,
+    extra: '收服异火时自动运转焚决；异火炼丹/锻造加成不受影响' })
+}
 /** 某朵是否已收录 */
 function bookHas(rank) { return hasYihuo(rank) }
 /** 图鉴进度百分比 */
 const yihuoPct = computed(() => Math.round((yihuoCount() / YIHUO.length) * 100))
-/** 单朵加成（图鉴展示用；帝炎取顶级×2） */
+/** 单朵独立加成（图鉴展示用） */
 function yihuoBonusOfLocal(rank) {
-  const f = yihuoInfo(rank)
-  if (!f) return 0
-  return Number(rank) === 1 ? YIHUO_TIER_BONUS.top * 2 : YIHUO_TIER_BONUS[f.tier]
+  return yihuoBonusOf(rank)
 }
 
 /** 玄重尺进化入口：背包里是否有可进化的玄重尺 */
@@ -3433,4 +3632,197 @@ function doBreakthrough() {
   from { opacity: 0; transform: translateY(24px) scale(0.94); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* ==================== 本炉火火标（炼丹卡片 / 锻台） ==================== */
+.ar-firemark {
+  font-size: 15px;
+  line-height: 1;
+  margin-left: 2px;
+  animation: fireBreath 2.2s ease-in-out infinite;
+}
+.ar-danyun { font-style: normal; margin-left: 3px; color: #ffe08a; font-size: 10px; }
+@keyframes fireBreath { 0%, 100% { opacity: 0.75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
+
+.forge-fire {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 4px;
+}
+.ff-label { font-size: 12px; letter-spacing: 1px; color: #aeb8d8; }
+.ff-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(232, 198, 107, 0.45);
+  border-radius: 999px;
+  background: rgba(232, 198, 107, 0.08);
+  color: #f0e4c4;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.ff-pick:hover { border-color: rgba(232, 198, 107, 0.85); background: rgba(232, 198, 107, 0.16); }
+.ff-ico { font-size: 16px; animation: fireBreath 2.2s ease-in-out infinite; }
+.ff-pick em { font-style: normal; color: #8affc4; font-size: 11px; }
+.ff-change { font-size: 10px; color: rgba(233, 238, 251, 0.45); margin-left: 2px; }
+
+/* ==================== 选火面板 ==================== */
+.fp-mask { z-index: 90; }
+.fp-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 22px 18px;
+  text-align: left;
+}
+.fp-head { text-align: center; flex: none; }
+.fp-title { margin: 0; font-family: var(--font-display, inherit); font-size: 20px; letter-spacing: 4px; color: var(--gold, #e8c66b); }
+.fp-title .at-dot { opacity: 0.5; margin: 0 6px; }
+.fp-sub { margin: 6px 0 0; font-size: 11px; color: rgba(233, 238, 251, 0.5); }
+
+.fp-body { overflow-y: auto; margin-top: 14px; padding-right: 4px; flex: 1; }
+.fp-body::-webkit-scrollbar { width: 6px; }
+.fp-body::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 6px; }
+.fp-body::-webkit-scrollbar-thumb { background: rgba(232, 198, 107, 0.3); border-radius: 6px; }
+
+/* 帝炎置顶金框 */
+.fp-featured {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 207, 106, 0.55);
+  background: linear-gradient(100deg, rgba(120, 78, 20, 0.35), rgba(40, 26, 12, 0.6));
+  box-shadow: inset 0 0 30px rgba(255, 180, 70, 0.14), 0 0 20px rgba(255, 190, 80, 0.14);
+  cursor: pointer;
+  transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+.fp-featured::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 231, 160, 0.5);
+  opacity: 0.35;
+  pointer-events: none;
+}
+.fp-featured:hover { transform: translateY(-2px); }
+.fp-featured.sel { border-color: #ffe6a0; box-shadow: inset 0 0 40px rgba(255, 200, 90, 0.3), 0 0 26px rgba(255, 210, 110, 0.4); }
+.fp-featured.locked { filter: grayscale(0.55); opacity: 0.6; cursor: not-allowed; }
+.fp-featured.locked:hover { transform: none; }
+.fpf-crown {
+  position: absolute; top: -10px; left: 14px;
+  width: 22px; height: 22px; line-height: 22px; text-align: center;
+  font-size: 12px; color: #3a2410; font-weight: 700;
+  background: linear-gradient(135deg, #ffe9a8, #e8b24b);
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgba(255, 210, 110, 0.6);
+}
+.fpf-ico { font-size: 32px; line-height: 1; animation: flamePulse 1.6s ease-in-out infinite; }
+.fpf-info { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.fpf-name { font-size: 16px; color: #ffe6b0; letter-spacing: 1px; }
+.fpf-name em { font-style: normal; font-size: 10px; color: rgba(255, 230, 176, 0.6); margin-left: 6px; }
+.fpf-tip { font-size: 11px; color: rgba(255, 235, 200, 0.6); }
+.fpf-bonus { font-size: 18px; font-weight: 700; color: #8affc4; }
+.fpf-status { font-size: 10px; color: #ffcf8a; margin-left: 4px; }
+.fp-featured.locked .fpf-ico, .fp-card.locked .fpc-ico { filter: grayscale(0.9); }
+.fp-featured.locked .fpf-bonus { color: rgba(138, 255, 196, 0.35); }
+
+/* 分组 */
+.fp-group { margin-top: 16px; }
+.fp-group-title {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; letter-spacing: 1px; color: #c9d2ee;
+  margin-bottom: 9px; padding-bottom: 5px;
+  border-bottom: 1px solid rgba(233, 238, 251, 0.08);
+}
+.fp-group-title i { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
+.fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.fp-card {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  min-height: 104px; padding: 9px 6px;
+  border-radius: 11px;
+  border: 1px solid rgba(233, 238, 251, 0.12);
+  background: linear-gradient(160deg, rgba(30, 26, 48, 0.7), rgba(10, 10, 22, 0.85));
+  cursor: pointer;
+  transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+.fp-card:hover { transform: translateY(-2px); }
+.fp-card.tier-top.owned { border-color: rgba(255, 207, 138, 0.6); }
+.fp-card.tier-upper.owned { border-color: rgba(184, 166, 255, 0.5); }
+.fp-card.tier-normal.owned { border-color: rgba(111, 233, 255, 0.4); }
+.fp-card.sel { border-color: #8affc4; box-shadow: 0 0 0 1px rgba(138, 255, 196, 0.4), inset 0 0 18px rgba(138, 255, 196, 0.16); }
+.fp-card.locked { filter: grayscale(0.8); opacity: 0.42; cursor: not-allowed; background: rgba(8, 9, 18, 0.7); }
+.fp-card.locked:hover { transform: none; }
+.fpc-ico { font-size: 22px; line-height: 1.1; }
+.fpc-name { font-size: 13px; color: #f0e4c4; letter-spacing: 0.5px; }
+.fpc-bonus { font-size: 14px; font-weight: 700; color: #8affc4; }
+.fpc-status { font-size: 9px; color: rgba(233, 238, 251, 0.45); }
+.fp-card.sel .fpc-status { color: #8affc4; }
+.fpc-tip { font-size: 9px; line-height: 1.4; color: rgba(233, 238, 251, 0.38); text-align: center; margin-top: 2px; }
+.fp-card.fp-common { grid-column: 1 / -1; min-height: 74px; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
+.fp-card.fp-common .fpc-tip { width: 100%; margin-top: 0; }
+
+/* 底部确认 */
+.fp-footer { flex: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(232, 198, 107, 0.2); text-align: center; }
+.fp-confirm { margin: 0; font-size: 13px; line-height: 1.6; color: #d9d2ee; }
+.fp-confirm b.green { color: #8affc4; font-weight: 700; }
+.fp-danyun { margin: 7px 0 0; font-size: 11px; color: #ffe08a; }
+.fp-weak { margin: 7px 0 0; font-size: 11px; color: #d96b6b; }
+.fp-actions { display: flex; gap: 12px; justify-content: center; margin-top: 14px; }
+.fp-cancel, .fp-ok {
+  padding: 9px 26px; border-radius: 999px; font-size: 13px; letter-spacing: 1px; cursor: pointer;
+  transition: filter 0.2s, transform 0.16s;
+}
+.fp-cancel { border: 1px solid rgba(233, 238, 251, 0.25); background: rgba(233, 238, 251, 0.05); color: #aeb8d8; }
+.fp-ok {
+  border: 1px solid #ffcf8a;
+  background: linear-gradient(100deg, #b9862f, #e8c66b 55%, #ffe9a8);
+  color: #2a1c08; font-weight: 700;
+  box-shadow: 0 0 18px rgba(232, 198, 107, 0.25);
+}
+.fp-cancel:hover, .fp-ok:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+/* ==================== 焚决面板（斗帝功法 · 只增幅收服异火） ==================== */
+.fj-panel {
+  margin: 14px 0 4px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(255, 150, 80, 0.28);
+  background: linear-gradient(135deg, rgba(60, 22, 12, 0.55), rgba(24, 18, 36, 0.55));
+  box-shadow: inset 0 0 20px rgba(255, 110, 50, 0.06);
+}
+.fj-top { display: flex; align-items: center; gap: 12px; }
+.fj-sigil {
+  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 22px; font-weight: 800; color: #ffe9a8;
+  background: radial-gradient(circle at 35% 30%, #ff8a3d, #a82a12 70%);
+  box-shadow: 0 0 14px rgba(255, 120, 60, 0.5), inset 0 0 6px rgba(255, 235, 180, 0.4);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.fj-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fj-name { font-size: 15px; font-weight: 700; color: #ffd9a0; letter-spacing: 1px; }
+.fj-desc { font-size: 11px; color: rgba(233, 238, 251, 0.55); }
+.fj-learn {
+  flex: 0 0 auto; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #ffcf8a; color: #2a1c08; font-weight: 700; font-size: 12px;
+  background: linear-gradient(100deg, #b9862f, #e8c66b 55%, #ffe9a8);
+  box-shadow: 0 0 14px rgba(232, 198, 107, 0.3); transition: filter 0.2s, transform 0.16s;
+}
+.fj-learn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.fj-badge {
+  flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  color: #8affc4; border: 1px solid rgba(138, 255, 196, 0.35); background: rgba(138, 255, 196, 0.08);
+}
+.fj-lvbar { display: flex; gap: 4px; margin: 12px 0 8px; }
+.fj-seg { flex: 1; height: 6px; border-radius: 3px; background: rgba(8, 9, 22, 0.7); }
+.fj-seg.on { background: linear-gradient(90deg, #ff5f36, #ffcf6b); box-shadow: 0 0 6px rgba(255, 140, 60, 0.5); }
+.fj-state { margin: 0; font-size: 12px; color: #cbb89c; }
+.fj-state b { color: #8affc4; }
+.fj-next { margin: 6px 0 0; font-size: 11px; color: #d9b98a; line-height: 1.5; }
+.fj-max { margin: 6px 0 0; font-size: 11px; color: #ffe08a; font-weight: 700; }
 </style>

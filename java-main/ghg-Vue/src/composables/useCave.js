@@ -389,48 +389,53 @@ export function clampWeaponLevel(v) {
 }
 
 /* ==================== 异火系统（斗破苍穹异火榜 · 全 23 种） ====================
- * 排名 1 帝炎：集齐其余 22 朵后自动凝练，加成取顶级×2。
- * tier 档位：top +5% / upper +3% / normal +1.5%；bonus 同时作用炼丹与锻造。
+ * 炼丹/锻造时只烧一朵异火（不叠加），榜位越高加成越强。
+ * 每朵异火有独立成功率加成 refineBonus（小数，0.12 = +12%），
+ * 未选 / 选凡火则为 0。selectedFire 记录本次所选异火排名（0 = 凡火）。
+ * 顶级异火（1–5）炼高品丹另有「丹韵加成」；低品火炼高品丹提示心火不足。
  * ========================================================================= */
-/** 异火加成档位（百分点，0.05 = +5%） */
+/** 异火加成档位（保留供图鉴分组展示，炼丹/锻造改用每朵独立 refineBonus） */
 export const YIHUO_TIER_BONUS = { top: 0.05, upper: 0.03, normal: 0.015 }
+/** 顶级异火炼高品丹的额外丹韵加成（百分点，小数） */
+export const DANYUN_BONUS = 0.03
 /** 成功率封顶：95%（留 5% 容错） */
 export const SUCCESS_CAP = 0.95
+/** 本次所选炉火排名：0 = 凡火 / 1–23 = 对应异火（内存态，重进重置为凡火） */
+export const selectedFire = ref(0)
 
-/** 异火榜全表：rank 排名 / name 名 / color 色 / tier 档 / bonus 加成 / desc 简介 / ico 符号 */
+/** 异火榜全表：rank 排名 / name 名 / color 色 / tier 档 / refineBonus 独立加成 / tip 本火特色 / desc 简介 / ico 符号 */
 export const YIHUO = [
-  { rank: 1,  name: '帝炎',       color: '绚丽多彩', tier: 'top',    ico: '✺', desc: '异火之祖，融合二十二种异火而成，万火之王（集齐其余二十二朵凝练）' },
-  { rank: 2,  name: '虚无吞炎',   color: '黑色',     tier: 'top',    ico: '◉', desc: '生于虚无，吞天噬地，可吞噬万物归己' },
-  { rank: 3,  name: '净莲妖火',   color: '乳白/粉红', tier: 'top',   ico: '❀', desc: '火莲形态，可净化肉体、灵魂、斗气为虚无' },
-  { rank: 4,  name: '金帝焚天炎', color: '金色',     tier: 'top',    ico: '✦', desc: '古族传承之火，连斗气都能焚烧成虚无' },
-  { rank: 5,  name: '生灵之焱',   color: '绿色',     tier: 'top',    ico: '❧', desc: '长寿之火，主生命之力，可催熟药材' },
-  { rank: 6,  name: '八荒破灭焱', color: '淡黑色',   tier: 'upper',  ico: '♨', desc: '炎族顶级异火，可化火焰双翼，霸道绝伦' },
-  { rank: 7,  name: '九幽金祖火', color: '金色',     tier: 'upper',  ico: '✦', desc: '与火山石焰相融可抗衡金帝焚天炎' },
-  { rank: 8,  name: '红莲业火',   color: '深红色',   tier: 'upper',  ico: '❁', desc: '火苗蹿起结成一道道红莲之状' },
-  { rank: 9,  name: '三千焱炎火', color: '紫黑/纯黑', tier: 'upper', ico: '♨', desc: '成形于星空，吸星辰之力，号称不死体' },
-  { rank: 10, name: '九幽风炎',   color: '黑色',     tier: 'upper',  ico: '◈', desc: '生于极阴深渊，风罡最烈之地，风声扰人心神' },
-  { rank: 11, name: '骨灵冷火',   color: '森白色',   tier: 'upper',  ico: '❄', desc: '极寒与极热交融，百年日月交替方现' },
-  { rank: 12, name: '九龙雷罡火', color: '银色',     tier: 'upper',  ico: '⚡', desc: '火中穿梭九条银色火龙，龙威震慑灵魂' },
-  { rank: 13, name: '龟灵地火',   color: '褐色',     tier: 'normal', ico: '◆', desc: '形如巨龟，浑身布满尖锐火刺' },
-  { rank: 14, name: '陨落心炎',   color: '无色/乳白', tier: 'normal', ico: '◇', desc: '火由心生，淬气炼骨，号称修炼作弊器' },
-  { rank: 15, name: '海心焰',     color: '深蓝色',   tier: 'normal', ico: '≈', desc: '火焰如水波扩散，淡淡涟漪荡漾' },
-  { rank: 16, name: '火云水炎',   color: '赤青交织', tier: 'normal', ico: '♨', desc: '炎族长老所掌，水火相济之炎' },
-  { rank: 17, name: '火山石焰',   color: '暗红色',   tier: 'normal', ico: '◆', desc: '可与九幽金祖火融合出新型异火' },
-  { rank: 18, name: '风怒龙炎',   color: '土黄色',   tier: 'normal', ico: '龙', desc: '生于沙漠风眼，风与火合一，如火龙咆哮' },
-  { rank: 19, name: '青莲地心火', color: '纯青/暗青', tier: 'normal', ico: '❀', desc: '生于地心熔岩，千年成莲，青莲座共生地火莲子' },
-  { rank: 20, name: '幽冥毒火',   color: '绿色',     tier: 'normal', ico: '☠', desc: '上古毒泽所化，沾染星火便身中剧毒' },
-  { rank: 21, name: '阴阳双炎',   color: '黑白',     tier: 'normal', ico: '☯', desc: '一黑一白缠绕如双鱼，阳火救人，阴火杀人' },
-  { rank: 22, name: '万兽灵火',   color: '红色',     tier: 'normal', ico: '✹', desc: '万兽之魂与血脉凝结，火中隐现万兽模样' },
-  { rank: 23, name: '玄黄炎',     color: '深黄色',   tier: 'normal', ico: '◈', desc: '古帝洞府异火广场所得，双帝之战中召唤而出' }
+  { rank: 1,  name: '帝炎',       color: '绚丽多彩', hex: '#ffd76a', tier: 'top',    refineBonus: 0.12, tip: '万火之祖，炼丹成功率最高，丹成自带异象', ico: '✺', desc: '异火之祖，融合二十二种异火而成，万火之王（集齐其余二十二朵凝练）' },
+  { rank: 2,  name: '虚无吞炎',   color: '黑色',     hex: '#8a5cff', tier: 'top',    refineBonus: 0.10, tip: '吞火为用，可炼化狂暴药材', ico: '◉', desc: '生于虚无，吞天噬地，可吞噬万物归己' },
+  { rank: 3,  name: '净莲妖火',   color: '乳白/粉红', hex: '#ff9ec4', tier: 'top',   refineBonus: 0.10, tip: '净化药力，丹成杂质最少', ico: '❀', desc: '火莲形态，可净化肉体、灵魂、斗气为虚无' },
+  { rank: 4,  name: '金帝焚天炎', color: '金色',     hex: '#ffcf5c', tier: 'top',    refineBonus: 0.09, tip: '烈火煅药，药力凝厚', ico: '✦', desc: '古族传承之火，连斗气都能焚烧成虚无' },
+  { rank: 5,  name: '生灵之焱',   color: '绿色',     hex: '#7cff8a', tier: 'top',    refineBonus: 0.09, tip: '催熟药材，降低丹爆风险', ico: '❧', desc: '长寿之火，主生命之力，可催熟药材' },
+  { rank: 6,  name: '八荒破灭焱', color: '淡黑色',   hex: '#9aa0b8', tier: 'upper',  refineBonus: 0.07, tip: '霸道火性，适合攻伐类丹药', ico: '♨', desc: '炎族顶级异火，可化火焰双翼，霸道绝伦' },
+  { rank: 7,  name: '九幽金祖火', color: '金色',     hex: '#e8b84b', tier: 'upper',  refineBonus: 0.07, tip: '金火相合，丹药成色上佳', ico: '✦', desc: '与火山石焰相融可抗衡金帝焚天炎' },
+  { rank: 8,  name: '红莲业火',   color: '深红色',   hex: '#ff5b4a', tier: 'upper',  refineBonus: 0.06, tip: '业火炼药，丹香浓烈', ico: '❁', desc: '火苗蹿起结成一道道红莲之状' },
+  { rank: 9,  name: '三千焱炎火', color: '紫黑/纯黑', hex: '#7b4dff', tier: 'upper', refineBonus: 0.06, tip: '星火温养，丹成恢复力加成', ico: '♨', desc: '成形于星空，吸星辰之力，号称不死体' },
+  { rank: 10, name: '九幽风炎',   color: '黑色',     hex: '#5570a8', tier: 'upper',  refineBonus: 0.05, tip: '风火交融，适合轻灵丹药', ico: '◈', desc: '生于极阴深渊，风罡最烈之地，风声扰人心神' },
+  { rank: 11, name: '骨灵冷火',   color: '森白色',   hex: '#cfeaff', tier: 'upper',  refineBonus: 0.05, tip: '寒火相配，利于凝练冷性丹药', ico: '❄', desc: '极寒与极热交融，百年日月交替方现' },
+  { rank: 12, name: '九龙雷罡火', color: '银色',     hex: '#d6e4ff', tier: 'upper',  refineBonus: 0.05, tip: '龙威镇火，丹火不易失控', ico: '⚡', desc: '火中穿梭九条银色火龙，龙威震慑灵魂' },
+  { rank: 13, name: '龟灵地火',   color: '褐色',     hex: '#b98a52', tier: 'normal', refineBonus: 0.04, tip: '地火沉稳，小火慢炼', ico: '◆', desc: '形如巨龟，浑身布满尖锐火刺' },
+  { rank: 14, name: '陨落心炎',   color: '无色/乳白', hex: '#efe8d6', tier: 'normal', refineBonus: 0.04, tip: '心火淬炼，丹药药力绵长', ico: '◇', desc: '火由心生，淬气炼骨，号称修炼作弊器' },
+  { rank: 15, name: '海心焰',     color: '深蓝色',   hex: '#4a86ff', tier: 'normal', refineBonus: 0.04, tip: '水属性火，调和药性', ico: '≈', desc: '火焰如水波扩散，淡淡涟漪荡漾' },
+  { rank: 16, name: '火云水炎',   color: '赤青交织', hex: '#48c9b0', tier: 'normal', refineBonus: 0.04, tip: '水火相济，适合复杂丹方', ico: '♨', desc: '炎族长老所掌，水火相济之炎' },
+  { rank: 17, name: '火山石焰',   color: '暗红色',   hex: '#c0563e', tier: 'normal', refineBonus: 0.03, tip: '火山余火，温养丹药', ico: '◆', desc: '可与九幽金祖火融合出新型异火' },
+  { rank: 18, name: '风怒龙炎',   color: '土黄色',   hex: '#d9ac46', tier: 'normal', refineBonus: 0.03, tip: '风火暴烈，炼普通丹药尚可', ico: '龙', desc: '生于沙漠风眼，风与火合一，如火龙咆哮' },
+  { rank: 19, name: '青莲地心火', color: '纯青/暗青', hex: '#3fc8a8', tier: 'normal', refineBonus: 0.03, tip: '地心青莲火，丹香清冽', ico: '❀', desc: '生于地心熔岩，千年成莲，青莲座共生地火莲子' },
+  { rank: 20, name: '幽冥毒火',   color: '绿色',     hex: '#7fd63a', tier: 'normal', refineBonus: 0.03, tip: '毒火炼药，仅限特定丹药', ico: '☠', desc: '上古毒泽所化，沾染星火便身中剧毒' },
+  { rank: 21, name: '阴阳双炎',   color: '黑白',     hex: '#a8a8c8', tier: 'normal', refineBonus: 0.03, tip: '阴阳调和，药性平衡', ico: '☯', desc: '一黑一白缠绕如双鱼，阳火救人，阴火杀人' },
+  { rank: 22, name: '万兽灵火',   color: '红色',     hex: '#ff6b5b', tier: 'normal', refineBonus: 0.02, tip: '兽魂之火，增益肉身类丹药', ico: '✹', desc: '万兽之魂与血脉凝结，火中隐现万兽模样' },
+  { rank: 23, name: '玄黄炎',     color: '深黄色',   hex: '#caa23e', tier: 'normal', refineBonus: 0.02, tip: '玄黄凡火，加成有限', ico: '◈', desc: '古帝洞府异火广场所得，双帝之战中召唤而出' }
 ]
 export function yihuoInfo(rank) {
   return YIHUO.find((f) => f.rank === Number(rank)) || null
 }
-/** 单朵异火的加成百分点（帝炎已凝练时取顶级×2） */
+/** 单朵异火的独立炼丹/锻造加成百分点（小数） */
 export function yihuoBonusOf(rank) {
   const f = yihuoInfo(rank)
-  if (!f) return 0
-  return Number(rank) === 1 ? YIHUO_TIER_BONUS.top * 2 : YIHUO_TIER_BONUS[f.tier]
+  return f ? f.refineBonus : 0
 }
 
 /** 已收异火数量（0–23） */
@@ -449,17 +454,144 @@ export function diyanReady() {
 export function yihuoCountExceptDiyan() {
   return (cave.void.yihuo || []).filter((r) => r !== 1).length
 }
-/** 当前异火总加成（百分点，小数）：炼丹与锻造同值 */
-export function yihuoBonus() {
-  return (cave.void.yihuo || []).reduce((sum, r) => sum + yihuoBonusOf(r), 0)
+/**
+ * 选择本次炉火：只能选凡火(0) 或已收录的异火。
+ * @returns {{ok:boolean, rank:number, msg:string}}
+ */
+export function selectFire(rank) {
+  const r = Math.floor(Number(rank) || 0)
+  if (r === 0) { selectedFire.value = 0; return { ok: true, rank: 0, msg: '本次以凡火开炉' } }
+  if (!yihuoInfo(r)) return { ok: false, rank: r, msg: '异火排名无效' }
+  if (!hasYihuo(r)) return { ok: false, rank: r, msg: '此异火尚未收录，不可选用' }
+  selectedFire.value = r
+  const info = yihuoInfo(r)
+  return { ok: true, rank: r, msg: `本次以【${info.name}】为炉火，炼丹 +${Math.round(info.refineBonus * 100)}%` }
 }
-/** 最终成功率 = 基础 + 异火加成，封顶 95% */
-export function bonusRate(base) {
-  return Math.min(SUCCESS_CAP, (Number(base) || 0) + yihuoBonus())
+/** 当前所选炉火信息（凡火返回 null） */
+export function currentFireInfo() {
+  return selectedFire.value ? yihuoInfo(selectedFire.value) : null
+}
+/** 当前所选炉火的加成百分点（凡火为 0）：炼丹与锻造共用此值 */
+export function selectedFireBonus() {
+  const f = currentFireInfo()
+  return f ? f.refineBonus : 0
+}
+/**
+ * 本次炼丹/锻造加成：所选异火加成（+ 顶级火炼高品丹的丹韵加成）。
+ * @param {object} pill 可选，传入丹药对象时启用丹韵/心火判定
+ */
+export function refineBonusFor(pill) {
+  const f = currentFireInfo()
+  if (!f) return 0
+  let bonus = f.refineBonus
+  // 丹韵加成：顶级异火（1–5）炼高品丹（七品及以上，needExp>=330）
+  if (f.tier === 'top' && pill && (pill.needExp || 0) >= 330) bonus += DANYUN_BONUS
+  return bonus
+}
+/** 是否顶级异火炼高品丹（用于展示丹韵加成） */
+export function hasDanyun(pill) {
+  const f = currentFireInfo()
+  return !!(f && f.tier === 'top' && pill && (pill.needExp || 0) >= 330)
+}
+/** 是否心火不足：低品火（13–23）或凡火炼高品丹（七品及以上） */
+export function isWeakFire(pill) {
+  if (!pill || (pill.needExp || 0) < 330) return false
+  const r = selectedFire.value
+  return r === 0 || r >= 13
+}
+/** 当前异火总加成（百分点，小数）：兼容旧展示口径，返回所选炉火加成 */
+export function yihuoBonus() {
+  return selectedFireBonus()
+}
+/** 最终成功率 = 基础 + 本次炉火加成（含丹韵），封顶 95% */
+export function bonusRate(base, pill) {
+  return Math.min(SUCCESS_CAP, (Number(base) || 0) + refineBonusFor(pill))
 }
 /** 是否集齐全部 23 种 */
 export function yihuoAll() {
   return yihuoCount() >= YIHUO.length
+}
+
+/* ==================== 焚决系统（斗帝功法 · 只增幅收服异火） ====================
+ * 焚决等级只提升「收服异火」概率，绝不改变异火本身的炼丹/锻造成功率加成。
+ * 状态平铺存于 void.fenjueLearned / void.fenjueLevel，随 void_json 自动落库。
+ * ========================================================================= */
+/** 焚决等级表：bonus 为收服异火的额外加成（小数），cond 为升级条件文案 */
+export const FENJUE_LEVELS = [
+  { level: 0,  grade: '未习得',       bonus: 0,    cond: '未获得焚决' },
+  { level: 1,  grade: '黄阶低级',     bonus: 0.15, cond: '完成焚决任务，初次习得' },
+  { level: 2,  grade: '黄阶中级',     bonus: 0.18, cond: '吞噬兽火 / 低级火材', needCount: 1 },
+  { level: 3,  grade: '玄阶中级',     bonus: 0.21, cond: '吞噬青莲地心火', need: 19 },
+  { level: 4,  grade: '地阶低级',     bonus: 0.24, cond: '吞噬陨落心炎', need: 14 },
+  { level: 5,  grade: '地阶高级',     bonus: 0.27, cond: '吞噬三千焱炎火', need: 9 },
+  { level: 6,  grade: '准天阶',       bonus: 0.30, cond: '吞噬骨灵冷火', need: 11 },
+  { level: 7,  grade: '天阶低级',     bonus: 0.33, cond: '吞噬海心焰', need: 15 },
+  { level: 8,  grade: '准天阶高级',   bonus: 0.36, cond: '吞噬净莲妖火', need: 3 },
+  { level: 9,  grade: '帝火雏形',     bonus: 0.39, cond: '集齐多种高阶异火本源（5 种高阶异火）', highCount: 5 },
+  { level: 10, grade: '帝炎',         bonus: 0.40, cond: '万火归一，焚决圆满（集齐 23 朵异火）', all: true }
+]
+/** 每朵异火的「基础收服概率」（排名越靠前越难收；帝炎由凝练产生，不参与收服） */
+export const FIRE_CATCH_BASE = Object.fromEntries(
+  YIHUO.filter((f) => f.rank !== 1).map((f) => [f.rank, Math.max(0.25, 0.85 - f.rank * 0.025)])
+)
+/** 某朵异火的基础收服概率（小数） */
+export function fireCatchBase(rank) {
+  return FIRE_CATCH_BASE[Number(rank)] ?? 0
+}
+/** 是否已习得焚决 */
+export function hasFenjue() {
+  return Number(cave.void.fenjueLearned) === 1
+}
+/** 当前焚决等级（0–10，越界钳制） */
+export function fenjueLevel() {
+  return Math.min(10, Math.max(0, Math.floor(Number(cave.void.fenjueLevel) || 0)))
+}
+/** 当前焚决等级配置 */
+export function fenjueInfo() {
+  return FENJUE_LEVELS[fenjueLevel()]
+}
+/** 下一级配置（满级返回 null） */
+export function fenjueNext() {
+  const n = fenjueLevel() + 1
+  return n <= 10 ? FENJUE_LEVELS[n] : null
+}
+/** 当前焚决的收服异火加成（小数）；未习得恒为 0 */
+export function fenjueBonus() {
+  return hasFenjue() ? FENJUE_LEVELS[fenjueLevel()].bonus : 0
+}
+/** 最终收服概率 = 基础概率 + 焚决加成，封顶 100% */
+export function fireFinalChance(rank) {
+  return Math.min(1, fireCatchBase(rank) + fenjueBonus())
+}
+/** 习得焚决（焚决任务）：未习得 → 1 级黄阶低级 */
+export function learnFenjue() {
+  if (hasFenjue()) return { ok: false, level: fenjueLevel(), msg: '焚决早已习得' }
+  cave.void.fenjueLearned = 1
+  cave.void.fenjueLevel = 1
+  persist()
+  return { ok: true, level: 1, msg: '你习得斗帝功法【焚决】，收服异火概率获得增幅！' }
+}
+/** 焚决升级判定：按已收异火逐级检查，可连升；返回本次升到的等级（无变化返回 0） */
+export function checkFenjueUpgrade() {
+  if (!hasFenjue()) return 0
+  const start = fenjueLevel()
+  if (start >= 10) return 0
+  let lv = start
+  for (let next = lv + 1; next <= 10; next++) {
+    const def = FENJUE_LEVELS[next]
+    let ok = false
+    if (def.all) ok = yihuoAll()
+    else if (def.highCount) ok = YIHUO.filter((f) => f.rank >= 2 && f.rank <= 12 && hasYihuo(f.rank)).length >= def.highCount
+    else if (def.need) ok = hasYihuo(def.need)
+    else if (def.needCount) ok = yihuoCount() >= def.needCount
+    if (ok) lv = next
+    else break
+  }
+  if (lv !== start) {
+    cave.void.fenjueLevel = lv
+    persist()
+  }
+  return lv === start ? 0 : lv
 }
 
 /**
@@ -485,10 +617,12 @@ export function gainYihuo(rank) {
     diyan = true
     persist()
   }
+  // 收服/凝练后检查焚决是否随之升级（只影响收服概率，不改异火丹/锻加成）
+  const fenjueUp = checkFenjueUpgrade()
   const msg = diyan
     ? '【异火榜第一・帝炎】凝练而成，二十二火归一，万火俯首！'
     : `【异火榜第${r}・${info.name}】被你纳入火库，丹火与锻火皆得温养。`
-  return { ok: true, rank: r, name: info.name, new: true, diyan, msg }
+  return { ok: true, rank: r, name: info.name, new: true, diyan, fenjueUp, msg }
 }
 
 /** 异火恒古尺：由玄重尺集齐 23 朵异火进化而来（传世至宝，售价 5×，战力 2.5×） */
@@ -597,6 +731,8 @@ export function genVoid() {
     zhanli: 0,           // 虚空战力（自成一档）
     killActions: 0,      // 杀伐次数（顺恨出手 / 一战）
     daoActions: 0,       // 守心次数（论道 / 观幻）
+    fenjueLearned: 0,    // 焚决是否习得：0 未习得 / 1 已习得（斗帝功法，增幅收服异火）
+    fenjueLevel: 0,      // 焚决等级 0–10（只提升收服异火概率，不改异火丹/锻加成）
     lastVisit: 0         // 上次离开虚空面板的毫秒时间戳（离线灵蕴回复用）
   }
 }
@@ -1108,6 +1244,8 @@ function voidHasProgress(v) {
     if (k === 'lastVisit' || k === 'soulHurtUntil') return false
     const a = v[k]
     const b = d[k]
+    // 旧档缺失的新字段（如 fenjueLearned/fenjueLevel）不算作进度证据，避免误判空档
+    if (a === undefined || a === null) return false
     if (b && typeof b === 'object') return JSON.stringify(a ?? {}) !== JSON.stringify(b)
     return Number(a) !== Number(b)
   })
@@ -1250,6 +1388,23 @@ async function pullFromServer() {
       if (hasLocalData()) await pushToServer(true)
       return
     }
+    // 空档恢复：本地缓存若被意外写空（误触重置 / 异常登出 / HMR 冷启动），
+    // 而云端仍存有完整进度，则无条件以云端为准。不能只按时间戳判断——
+    // 空档的时间戳往往比云端好档还新，否则本地空档赖着不走、云端好档又因
+    // 时间戳较旧被拒，表现为"存档凭空消失"。后端已有空档保护，云端好档不会丢。
+    const remoteHasData = Number(remote.exp) > 0 || Number(remote.stones) > 0
+      || (Array.isArray(remote.history) && remote.history.length > 0)
+      || (Array.isArray(remote.equips) && remote.equips.length > 0)
+      || (Array.isArray(remote.favs) && remote.favs.length > 0)
+      || !!remote.signDate || Number(remote.trainExp) > 0
+      || voidHasProgress(remote.voidData ?? remote.void)
+    if (!hasLocalData() && remoteHasData) {
+      applyState(remote)
+      cave.cloud = true
+      writeLocal()
+      cave.synced = true
+      return
+    }
     if (remoteTime > localTime) {
       // 云端更新：采用云端（但旧档缺探险数据时保留本地探险进度）
       applyState(remote)
@@ -1307,6 +1462,10 @@ export async function loadRealms() {
 
 /** 持久化：先落本地缓存（立刻生效），再防抖推数据库 */
 function persist() {
+  // 空档保护：内存被清空后（登出 / 开发热更新重载）savedAt=0 且无任何进度时，
+  // 不再写本地缓存。否则空档会以更新的时间戳压过数据库好档，下次启动被误当成
+  // "最新存档"，表现为进度凭空消失。
+  if (cave.savedAt === 0 && !hasLocalData()) return
   cave.savedAt = Date.now()
   writeLocal()
   schedulePush()
@@ -1813,7 +1972,7 @@ export function refineWeapon(id) {
     }
   }
 
-  // 异火锻造加成叠加，封顶 95%
+  // 本炉火锻造加成（单朵），封顶 95%
   const rate = bonusRate(FORGE_RATES[level])
   const powerBefore = weaponPower(w)
   const priceBefore = weaponSellPrice(w)
