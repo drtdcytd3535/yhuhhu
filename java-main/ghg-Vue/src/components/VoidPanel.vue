@@ -120,6 +120,68 @@
             </div>
           </div>
           <p class="ore-tip">淬炼矿石 · 坊市材料铺可购</p>
+          <!-- 虚空古舟遗骸：奇遇专属所得 -->
+          <div class="ship-bag">
+            <div class="sb-head">古舟遗藏 <span>虚空古舟奇遇所得</span></div>
+            <div class="sb-grid">
+              <div class="sb-item" :class="{ none: !cave.void.gongfaPage }">
+                <span class="sbi-ico">📜</span>
+                <span class="sbi-name">功法残页</span>
+                <span class="sbi-val">{{ cave.void.gongfaPage }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.chartPiece }">
+                <span class="sbi-ico">🧭</span>
+                <span class="sbi-name">航图碎片</span>
+                <span class="sbi-val">{{ cave.void.chartPiece }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.zhouTong }">
+                <span class="sbi-ico">🛡</span>
+                <span class="sbi-name">舟船古铜</span>
+                <span class="sbi-val">{{ cave.void.zhouTong }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.zhouHeSui }">
+                <span class="sbi-ico">💠</span>
+                <span class="sbi-name">舟核碎片</span>
+                <span class="sbi-val">{{ cave.void.zhouHeSui }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.zhuQiPei }">
+                <span class="sbi-ico">⚒</span>
+                <span class="sbi-name">铸器胚材</span>
+                <span class="sbi-val">{{ cave.void.zhuQiPei }}</span>
+              </div>
+            </div>
+            <div class="sb-chart" :class="{ on: cave.void.hasStarChart }">
+              <span>{{ cave.void.hasStarChart ? '✦ 古星图已成 · 新域外路线已解锁' : '✧ 古星图未集齐' }}</span>
+              <span v-if="cave.void.mergedGongfa.length" class="sb-gf">已习：{{ cave.void.mergedGongfa.join('、') }}</span>
+            </div>
+          </div>
+          <!-- 虚空远疆专属产出 -->
+          <div class="ship-bag far-bag">
+            <div class="sb-head">远疆遗珍 <span>虚空远疆奇遇所得 · 探索 {{ cave.void.yuanjiangCount }} 次</span></div>
+            <div class="sb-grid">
+              <div class="sb-item" :class="{ none: !cave.void.daoJade }" title="铸器时铭刻，成品武器额外加战力">
+                <span class="sbi-ico">💠</span>
+                <span class="sbi-name">道纹玉屑</span>
+                <span class="sbi-val">{{ cave.void.daoJade }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.beastBone }" title="高阶铸器材料">
+                <span class="sbi-ico">🦴</span>
+                <span class="sbi-name">兽骨</span>
+                <span class="sbi-val">{{ cave.void.beastBone }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.beastCore }" title="高阶铸器材料">
+                <span class="sbi-ico">🔮</span>
+                <span class="sbi-name">兽核</span>
+                <span class="sbi-val">{{ cave.void.beastCore }}</span>
+              </div>
+              <div class="sb-item" :class="{ none: !cave.void.danfangUnlock }" title="高阶丹方已录入炼丹系统">
+                <span class="sbi-ico">📖</span>
+                <span class="sbi-name">高阶丹方</span>
+                <span class="sbi-val">{{ cave.void.danfangUnlock }}</span>
+              </div>
+            </div>
+            <p class="ore-tip">道纹玉屑可于下方兵器囊铭刻武器 · 兽骨兽核为高阶铸器材料 · 高阶丹方已提升丹道熟练度</p>
+          </div>
         </div>
 
         <!-- 丹药 · 兵器囊（自用：服用 / 装备；出售去坊市） -->
@@ -191,6 +253,12 @@
                   class="bl-btn evolve"
                   @click="doEvolve"
                 >进化·恒古尺</button>
+                <button
+                  class="bl-btn engrave"
+                  :disabled="cave.void.daoJade < 1"
+                  :title="cave.void.daoJade < 1 ? '道纹玉屑不足（远疆奇遇可得）' : '消耗 1 道纹玉屑，成品武器额外加战力'"
+                  @click="doEngrave(w)"
+                >铭刻{{ w.daoBonus ? '+' + w.daoBonus : '' }}</button>
               </div>
             </div>
           </div>
@@ -221,19 +289,75 @@
       <!-- ---------- 右：域外前行 + 虚空工坊 ---------- -->
       <div class="vd-main">
         <div class="vd-panel roam-panel">
-          <div class="vp-head"><h3>域外虚空</h3><span>每行一步 30 灵蕴</span></div>
-          <p class="roam-desc">
-            虚空无岸，星海无涯。此间漂泊，遇修士可论道，遇妖兽可搏杀，遇灵泉星矿可采撷；
-            境界碾压则材料翻倍，境界悬殊则强战重创。
-          </p>
+          <div class="vp-head"><h3>域外虚空</h3><span>两条航路 · 各立入口</span></div>
 
-          <!-- 气息提示：杀伐渐重 / 守心悟道 -->
-          <p v-if="auraHint" class="aura-hint" :class="{ kill: auraKill }">{{ auraHint }}</p>
+          <!-- 两个分开的路线入口 -->
+          <div class="route-tabs">
+            <button class="route-tab" :class="{ on: routeMode === 'normal' }" @click="switchRoute('normal')">
+              <span class="rt-ico">🌌</span>
+              <span class="rt-name">域外虚空漫游</span>
+              <span class="rt-sub">每行一步 {{ ROAM_COST }} 灵蕴</span>
+            </button>
+            <button
+              class="route-tab far"
+              :class="{ on: routeMode === 'far', locked: !farUnlocked() }"
+              @click="switchRoute('far')"
+            >
+              <span class="rt-ico">✦</span>
+              <span class="rt-name">虚空远疆</span>
+              <span class="rt-sub">{{ !farUnlocked() ? '需古星图解锁' : farCdLeft() > 0 ? '航路冷却中' : `每行 ${FAR_COST} 灵蕴` }}</span>
+            </button>
+          </div>
 
-          <button class="roam-btn" @click="roam">域外前行 · 消耗虚空灵蕴 {{ ROAM_COST }}</button>
-          <p class="roam-tip">
-            眼前星海寂静 · 境序 {{ selfIdx }}（{{ selfRealmText }}）· 传说级存在「踏天境」极少现身
-          </p>
+          <!-- 斗法面板：属性全部动态读取，无需手填 -->
+          <div class="duel-attr">
+            <span class="da-title">斗法面板</span>
+            <span>攻 <b>{{ playerStats.atk }}</b></span>
+            <span>防 <b>{{ playerStats.def }}</b></span>
+            <span>气血 <b>{{ playerStats.hp }}</b></span>
+            <span>身法 <b>{{ playerStats.spd }}</b></span>
+            <span>暴击 <b>{{ playerStats.crit }}%</b></span>
+            <span class="da-dim">战力 <b>{{ playerStats.power }}</b></span>
+          </div>
+
+          <!-- 普通域外 -->
+          <template v-if="routeMode === 'normal'">
+            <p class="roam-desc">
+              虚空无岸，星海无涯。此间漂泊，遇修士可论道，遇妖兽可搏杀，遇灵泉星矿可采撷；
+              境界碾压则材料翻倍，境界悬殊则强战重创。
+            </p>
+            <p v-if="auraHint" class="aura-hint" :class="{ kill: auraKill }">{{ auraHint }}</p>
+            <button class="roam-btn" @click="roam">域外前行 · 消耗虚空灵蕴 {{ ROAM_COST }}</button>
+            <p class="roam-tip">
+              眼前星海寂静 · 境序 {{ selfIdx }}（{{ selfRealmText }}）· 传说级存在「踏天境」极少现身
+            </p>
+          </template>
+
+          <!-- 虚空远疆 -->
+          <template v-else>
+            <div v-if="!farUnlocked()" class="far-locked">
+              <p class="roam-desc">古星图所指的辽阔航路，需集齐航图碎片、在工坊合成古星图后方可踏入。</p>
+              <button class="roam-btn" disabled>✦ 虚空远疆 · 未解锁（需古星图）</button>
+            </div>
+            <template v-else>
+              <p class="roam-desc far-desc">
+                古星图指引，你踏入辽阔的虚空远疆。此处灵蕴耗费更巨，敌人境界偏高，
+                机缘与产出也远胜寻常虚空；专属奇遇（约 {{ Math.round(FAR_EVENT_CHANCE * 100) }}%）与
+                虚空古舟皆可于此现身，且收获更丰。
+              </p>
+              <div class="far-stats">
+                <span>远疆探索 <b>{{ cave.void.yuanjiangCount }}</b> 次</span>
+                <span v-if="farCdLeft() > 0" class="cd">航路冷却 {{ farCdLeft() }} 秒</span>
+                <span v-else class="ok">航路畅通 · 可踏入</span>
+              </div>
+              <button
+                class="roam-btn far"
+                :disabled="farCdLeft() > 0"
+                @click="roamFar"
+              >{{ farCdLeft() > 0 ? '航路动荡 · 冷却中' : `踏入虚空远疆 · 消耗灵蕴 ${FAR_COST}` }}</button>
+              <p class="roam-tip">古星图指引方向，你踏入辽阔的虚空远疆！ · 每次进入后需待航路平复</p>
+            </template>
+          </template>
         </div>
 
         <!-- 工坊：炼丹 / 铸器 / 养魂 / 突破，随域外一体呈现 -->
@@ -259,6 +383,16 @@
               <span class="wb-name">灵魂突破</span>
               <span class="wb-cost">{{ breakCheck.reason || (soulRealm.break ? soulRealm.break.trial : '已臻帝境') }}</span>
               <span class="wb-gain">经验满 + 材料齐 · 冲击{{ nextSoulRealm ? nextSoulRealm.name : '更高的灵魂境界' }}</span>
+            </button>
+            <button class="work-btn ship" :disabled="cave.void.gongfaPage < GONGGA_NEED" @click="mergeGongfa">
+              <span class="wb-name">拼凑残页 · 合成功法</span>
+              <span class="wb-cost">消耗功法残页 ×{{ GONGGA_NEED }}（现有 {{ cave.void.gongfaPage }}）</span>
+              <span class="wb-gain">随机习得新功法 · 战力大涨 · 已有则化感悟</span>
+            </button>
+            <button class="work-btn ship" :disabled="cave.void.chartPiece < CHART_NEED" @click="mergeChart">
+              <span class="wb-name">拼接航图 · 合成古星图</span>
+              <span class="wb-cost">消耗航图碎片 ×{{ CHART_NEED }}（现有 {{ cave.void.chartPiece }}）</span>
+              <span class="wb-gain">解锁新域外路线 · 已有则化虚空感悟</span>
             </button>
           </div>
           <!-- 异火图鉴入口 -->
@@ -323,6 +457,221 @@
           <p v-if="res.hint" class="res-hint">{{ res.hint }}</p>
           <p v-if="res.extra" class="res-extra">{{ res.extra }}</p>
           <button class="res-btn" @click="closeRes">领 悟</button>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 虚空古舟遗骸弹窗（多层探索，自含结算） ================= -->
+    <transition name="fade">
+      <div v-if="ship.open" class="vd-mask" @click.self="closeShip">
+        <div class="vd-modal ship-modal">
+          <p class="sm-kicker">虚空古舟遗骸 · {{ ship.title }}</p>
+          <p class="sm-tag" :class="{ bad: ship.bad && ship.scene === 'result' }">【{{ ship.tag }}】</p>
+          <p v-if="ship.enemy > 0 && ship.scene !== 'result'" class="sm-realm">
+            <template v-if="selfIdx >= ship.enemy + 2"><b class="tag-crush">境界碾压 · 材料翻倍</b></template>
+            <template v-else-if="selfIdx < ship.enemy"><b class="tag-risk">境界悬殊 · 强战恐重创</b></template>
+          </p>
+          <p class="sm-text">{{ ship.text }}</p>
+
+          <!-- result 场景：展示本次结算所得 -->
+          <template v-if="ship.scene === 'result'">
+            <p v-if="ship.resultParts.length" class="sm-parts">
+              <span v-for="(p, i) in ship.resultParts" :key="i" class="sm-part" :class="{ bad: p.bad }">{{ p.text }}</span>
+            </p>
+            <p v-if="ship.msg" class="sm-msg">{{ ship.msg }}</p>
+            <button class="res-btn" @click="shipContinue">
+              {{ ship.next === 'close' ? '收束心神 · 离去' : '继续深入 →' }}
+            </button>
+          </template>
+
+          <!-- 其它场景：展示选项 -->
+          <template v-else>
+            <div class="enc-opts">
+              <button
+                v-for="(o, i) in ship.options"
+                :key="i"
+                class="enc-btn"
+                @click="shipChoose(i)"
+              >{{ o.label }}</button>
+            </div>
+            <p v-if="ship.msg" class="sm-msg">{{ ship.msg }}</p>
+            <p v-if="ship.scene === 'intro'" class="sm-tip">每次刷出的古舟为独立奇遇 · 探索完毕后可再次于域外遇见</p>
+          </template>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 虚空远疆专属奇遇弹窗（自含结算） ================= -->
+    <transition name="fade">
+      <div v-if="farEv.open" class="vd-mask" @click.self="closeFar">
+        <div class="vd-modal ship-modal far-modal">
+          <p class="sm-kicker">虚空远疆 · 专属奇遇</p>
+          <p class="sm-tag" :class="{ bad: farEv.bad && farEv.scene === 'result' }">【{{ farEv.tag }}】</p>
+          <p class="sm-text">{{ farEv.text }}</p>
+
+          <template v-if="farEv.scene === 'result'">
+            <p v-if="farEv.resultParts.length" class="sm-parts">
+              <span v-for="(p, i) in farEv.resultParts" :key="i" class="sm-part" :class="{ bad: p.bad || (p.text && p.text.startsWith('你拾取')) }">{{ p.text }}</span>
+            </p>
+            <p v-if="farEv.msg" class="sm-msg">{{ farEv.msg }}</p>
+            <button class="res-btn" @click="closeFar">收束心神 · 离去</button>
+          </template>
+
+          <template v-else>
+            <div class="enc-opts">
+              <button
+                v-for="(o, i) in farEv.options"
+                :key="i"
+                class="enc-btn"
+                @click="farChoose(i)"
+              >{{ o.label }}</button>
+            </div>
+            <p v-if="farEv.msg" class="sm-msg">{{ farEv.msg }}</p>
+          </template>
+        </div>
+      </div>
+    </transition>
+
+    <!-- ================= 仙逆回合斗法（洛克式轮换） ================= -->
+    <transition name="fade">
+      <div v-if="duel.open" class="vd-mask duel-mask">
+        <div class="vd-modal duel-modal">
+          <div class="du-head">
+            <span class="du-field">场地 · {{ duel.fieldName }}</span>
+            <span class="du-round">第 {{ duel.round }} 回合</span>
+          </div>
+          <p class="du-field-tip">{{ duel.fieldDesc }}</p>
+
+          <!-- 敌方 -->
+          <div class="du-side foe">
+            <div class="du-row">
+              <span class="du-name">{{ duel.enemy.name }}</span>
+              <span class="du-realm">{{ duel.enemy.realmName }} · 境序 {{ duel.enemy.realmIdx }}</span>
+            </div>
+            <div class="du-bar">
+              <i class="fill foe" :style="{ width: duelHpPct(duel.enemy) + '%' }"></i>
+              <span class="du-bar-txt">{{ duel.enemy.hp }} / {{ duel.enemy.maxHp }}</span>
+            </div>
+            <div class="du-sts">
+              <em v-if="duel.enemy.shield > 0" class="du-chip shield">护盾 {{ duel.enemy.shield }}</em>
+              <em v-for="(t, k) in duelStChips(duel.enemy)" :key="k" class="du-chip" :class="k">{{ t }}</em>
+              <em class="du-chip dim">攻 {{ duel.enemy.atk }} · 防 {{ duel.enemy.def }} · 身法 {{ duel.enemy.spd }}</em>
+            </div>
+          </div>
+
+          <!-- 战报 -->
+          <div class="du-log">
+            <p v-for="(l, i) in duel.log.slice(-7)" :key="i" :class="l.cls">{{ l.text }}</p>
+          </div>
+
+          <!-- 我方 -->
+          <div class="du-side mine">
+            <div class="du-row">
+              <span class="du-name">{{ duel.members[duel.active] ? duel.members[duel.active].name : '' }}</span>
+              <span class="du-realm">
+                魔力
+                <i v-for="n in 3" :key="n" class="du-magic" :class="{ off: n > duel.magic }">◆</i>
+              </span>
+            </div>
+            <div class="du-bar">
+              <i class="fill mine" :style="{ width: duelHpPct(duel.members[duel.active] || {}) + '%' }"></i>
+              <span class="du-bar-txt">
+                {{ duel.members[duel.active] ? duel.members[duel.active].hp : 0 }} /
+                {{ duel.members[duel.active] ? duel.members[duel.active].maxHp : 0 }}
+              </span>
+            </div>
+            <div class="du-energy">
+              <span class="de-label">斗法能量</span>
+              <i v-for="n in duel.maxEnergy" :key="n" class="du-pip" :class="{ on: n <= duel.energy }"></i>
+              <span class="de-num">{{ duel.energy }}/{{ duel.maxEnergy }}</span>
+            </div>
+            <div class="du-sts">
+              <em
+                v-if="duel.members[duel.active] && duel.members[duel.active].shield > 0"
+                class="du-chip shield"
+              >护盾 {{ duel.members[duel.active].shield }}</em>
+              <em
+                v-for="(t, k) in duelStChips(duel.members[duel.active] || {})"
+                :key="k"
+                class="du-chip"
+                :class="k"
+              >{{ t }}</em>
+            </div>
+          </div>
+
+          <!-- 面板属性（全动态读取） -->
+          <div class="du-attrs">
+            <span>攻 <b>{{ duel.stats.atk }}</b></span>
+            <span>防 <b>{{ duel.stats.def }}</b></span>
+            <span>气血 <b>{{ duel.stats.hp }}</b></span>
+            <span>身法 <b>{{ duel.stats.spd }}</b></span>
+            <span>暴击 <b>{{ duel.stats.crit }}%</b></span>
+            <span class="dim">战力 <b>{{ duel.stats.power }}</b>（观赏）</span>
+          </div>
+
+          <!-- 操作区 -->
+          <template v-if="!duel.over">
+            <div class="du-skills">
+              <button
+                v-for="sk in duelSkills"
+                :key="sk.key"
+                class="du-skill"
+                :disabled="!duelCan(sk)"
+                @click="duelAct(sk.key)"
+              >
+                <span class="ds-top"><i class="ds-ico">{{ sk.ico }}</i>{{ sk.name }}</span>
+                <span class="ds-meta">{{ sk.type }} · 能量 {{ sk.cost }} · 先制 {{ sk.prio >= 0 ? '+' + sk.prio : sk.prio }}</span>
+              </button>
+            </div>
+
+            <div class="du-utils">
+              <button :disabled="!duelHasBench()" @click="duel.sub = duel.sub === 'switch' ? '' : 'switch'">
+                轮换修士{{ duelHasBench() ? '' : '（无后备）' }}
+              </button>
+              <button @click="duelMeditate()">凝神调息 +5</button>
+              <button :disabled="!cave.void.bagPills.length" @click="duel.sub = duel.sub === 'pill' ? '' : 'pill'">
+                使用丹药
+              </button>
+              <button class="flee" @click="duelFlee()">尝试遁走</button>
+            </div>
+
+            <!-- 轮换列表 -->
+            <div v-if="duel.sub === 'switch'" class="du-sub">
+              <p class="du-sub-tip">轮换上场会消耗本回合出手机会，登场触发被动。</p>
+              <button
+                v-for="(m, i) in duel.members"
+                :key="m.id"
+                class="du-sub-btn"
+                :disabled="i === duel.active || !m.alive"
+                @click="duelSwitch(i)"
+              >
+                <span>{{ m.name }}</span>
+                <span class="ds-x">{{ m.alive ? `气血 ${m.hp}/${m.maxHp}` : '已倒下' }}
+                  <template v-if="m.entryName"> · {{ m.entryName }}</template>
+                </span>
+              </button>
+            </div>
+
+            <!-- 丹药列表 -->
+            <div v-if="duel.sub === 'pill'" class="du-sub">
+              <p class="du-sub-tip">丹药品级越高，回复越多，可清除的负面状态也越多。</p>
+              <button
+                v-for="p in cave.void.bagPills"
+                :key="p.id"
+                class="du-sub-btn"
+                @click="duelPill(p.id)"
+              >
+                <span>{{ p.grade }}{{ p.name }} ×{{ p.count }}</span>
+                <span class="ds-x">回气血 · 高品可解控</span>
+              </button>
+            </div>
+          </template>
+
+          <!-- 结算 -->
+          <template v-else>
+            <p class="du-result" :class="duel.result">{{ duel.resultText }}</p>
+            <button class="res-btn" @click="closeDuel">收 束</button>
+          </template>
         </div>
       </div>
     </transition>
@@ -727,8 +1076,12 @@ import {
   refineWeapon,
   usePill,
   equipWeapon,
-  unequipWeapon
+  unequipWeapon,
+  // 虚空远疆专属产出接入
+  engraveDaoJade,
+  useDanfang
 } from '../composables/useCave.js'
+import { useDuel } from '../composables/useDuel.js'
 
 const emit = defineEmits(['back', 'toast'])
 
@@ -753,6 +1106,64 @@ const KILL_SOUL_RATE = 0.45
 const SOUL_CHANCE = 0.28
 /** 每次域外前行撞见「异火现世」的概率（集齐后不再触发） */
 const YIHUO_CHANCE = 0.07
+
+/* ==================== 虚空古舟遗骸奇遇 ====================
+ * 独立奇遇：每次刷出即开启一段多层探索，探索完毕后本次结束。
+ * 全程不产异火 / 火系材料，与焚决互不干扰；战斗敌人境界沿用 rollEnemy（仙逆体系）。
+ * 中途战败：已拾取的材料 / 残页全部保留，只是不能继续深入。
+ * ========================================================= */
+/** 每次域外前行撞见「虚空古舟遗骸」的基础概率 */
+const SHIP_CHANCE = 0.07
+/** 虚空远疆：每次探索消耗灵蕴（比普通域外 ROAM_COST=30 略多） */
+const FAR_COST = 42
+/** 虚空远疆：专属奇遇池基础总概率 12% */
+const FAR_EVENT_CHANCE = 0.12
+/** 虚空远疆：刷出古舟的概率（远疆内更高） */
+const FAR_SHIP_CHANCE = 0.1
+/** 虚空远疆：进入后冷却时长（毫秒，防止反复刷） */
+const FAR_CD_MS = 2 * 60 * 1000
+/** 登舟探索：消耗虚空灵蕴（中等） */
+const SHIP_BOARD_COST = 40
+/** 合成功法：需要的功法残页数 */
+const GONGGA_NEED = 6
+/** 合成古星图：需要的航图碎片数 */
+const CHART_NEED = 5
+/** 可合成功法池（仙逆风格）：name 功法名 / power 战力加成 */
+const GONGGA_POOL = [
+  { name: '青元剑诀', power: 120 },
+  { name: '引气诀', power: 60 },
+  { name: '天逆神诀', power: 200 },
+  { name: '大衍诀', power: 150 },
+  { name: '太上忘情诀', power: 180 },
+  { name: '血影遁', power: 90 },
+  { name: '寂灭指', power: 160 },
+  { name: '古神诀', power: 220 }
+]
+
+/* ==================== 回合斗法（洛克式轮换） ====================
+ * 面板属性全部动态读取：境界 + 装备 + 功法/丹药 + 已装备武器 + 残页合成功法。
+ * 战斗只判胜负，战利品仍由各玩法自行结算（战败不没收已得材料）。
+ * 异火 / 焚决与斗法完全独立，不参与任何战斗数值。
+ * ============================================================= */
+const {
+  duel,
+  playerStats,
+  openDuel,
+  closeDuel,
+  duelAct,
+  duelMeditate,
+  duelSwitch,
+  duelPill,
+  duelFlee,
+  duelCan,
+  duelHasBench,
+  duelHpPct,
+  duelStChips,
+  duelSkills
+} = useDuel({
+  // 残页合成功法的战力 → 斗法攻击/气血加成（与工坊同一份功法池，避免两处维护）
+  gongfaPowerOf: (name) => (GONGGA_POOL.find((g) => g.name === name) || {}).power || 0
+})
 
 /* ==================== 丹道九品配方表 ====================
  * needExp 熟练度门槛 / rate 基础成丹率 / cost 材料 / expGain 熟练度奖励
@@ -1229,6 +1640,11 @@ const bagTab = ref('pill')
 function bagUsePill(p) { toast(usePill(p.id).msg) }
 function bagEquip(w) { toast(equipWeapon(w.id).msg) }
 function bagUnequip() { toast(unequipWeapon().msg) }
+/** 以道纹玉屑铭刻武器，额外增加战力（远疆专属产出） */
+function doEngrave(w) {
+  const r = engraveDaoJade(w.id)
+  toast(r.msg)
+}
 
 function toast(msg) {
   toastMsg.value = msg
@@ -1252,6 +1668,7 @@ const auraHint = computed(() => {
 
 /* ==================== 灵蕴回复：离线 + 在线 ==================== */
 let regenTimer = null
+let cdTimer = null
 
 /** 每分钟回复灵蕴，并记录 lastVisit 供离线结算 */
 function regen(minutes) {
@@ -1279,10 +1696,13 @@ onMounted(() => {
     regen(1)
     cave.void.lastVisit = Date.now()
   }, 60000)
+  // 冷却倒计时心跳（每秒）
+  cdTimer = setInterval(() => { nowTick.value = Date.now() }, 1000)
 })
 
 onBeforeUnmount(() => {
   clearInterval(regenTimer)
+  clearInterval(cdTimer)
   cave.void.lastVisit = Date.now()
   persistCave()
 })
@@ -1296,7 +1716,12 @@ const FX_NAME = {
   stone: '星陨矿石',
   yujianSui: '玉简碎片',
   benyuanSui: '本源碎片',
-  tatianSui: '踏天道痕碎片'
+  tatianSui: '踏天道痕碎片',
+  gongfaPage: '功法残页',
+  chartPiece: '航图碎片',
+  zhouTong: '舟船古铜',
+  zhouHeSui: '舟核碎片',
+  zhuQiPei: '铸器胚材'
 }
 
 /** 养魂材料 key → 名称 */
@@ -1337,8 +1762,63 @@ function applyFx(fx, mult = 1) {
 }
 
 /* ==================== 域外前行 ==================== */
-const enc = reactive({ open: false, encounter: null, kindName: '', metName: '', metType: '', enemy: 0, text: '', options: [] })
+const enc = reactive({ open: false, encounter: null, kindName: '', metName: '', metType: '', enemy: 0, text: '', options: [], lootMul: 1, farMode: false })
 const res = reactive({ open: false, tag: '', text: '', parts: [], hint: '', extra: '' })
+/** 虚空古舟遗骸奇遇弹窗（多层探索共用一套事件弹窗） */
+const ship = reactive({
+  open: false,          // 弹窗是否打开
+  scene: '',            // 当前场景：intro / deck / cabin / control / egg / result
+  title: '',            // 场景标题（甲板 / 内舱 / 主控室）
+  tag: '',              // 顶部【标签】
+  text: '',             // 场景叙述文字
+  enemy: 0,             // 当前敌人境界序（战斗事件用，0 表示无）
+  enemyName: '',        // 敌人称呼
+  options: [],          // 当前选项 [{ label, act, ... }]
+  msg: '',              // 场景附加说明（如碾压 / 重创 / 消耗提示）
+  gained: [],           // 本次探索累计所得 [{ text, bad }]
+  resultParts: [],      // result 场景展示的本次结算所得
+  bad: false,           // result 场景是否为负面结果
+  next: ''              // result 场景"继续"按钮的去向：toCabin / toControl / close
+})
+
+/* ==================== 虚空远疆 · 状态 ==================== */
+/** 当前域外路线：'normal' 普通域外漫游 / 'far' 虚空远疆（古星图解锁） */
+const routeMode = ref('normal')
+/** 远疆专属奇遇弹窗（自含结算，单场景事件 + result） */
+const farEv = reactive({
+  open: false,
+  scene: '',            // jade / stranger / nest / stream / result
+  title: '',
+  tag: '',
+  text: '',
+  enemy: 0,
+  enemyName: '',
+  options: [],
+  msg: '',
+  resultParts: [],
+  bad: false
+})
+/** 标记本次古舟是否在远疆刷出（远疆敌人更强、奖励更好） */
+let shipInFar = false
+
+/** 远疆是否已解锁（拥有古星图） */
+function farUnlocked() { return cave.void.hasStarChart === true }
+/** 每秒心跳，用于冷却倒计时显示 */
+const nowTick = ref(Date.now())
+/** 远疆冷却剩余秒数 */
+function farCdLeft() {
+  const cd = Number(cave.void.yuanjiangCd) || 0
+  return Math.max(0, Math.ceil((cd - nowTick.value) / 1000))
+}
+/** 切换路线：远疆需古星图且不在冷却中 */
+function switchRoute(mode) {
+  if (mode === 'far' && !farUnlocked()) {
+    toast('虚空远疆需先合成古星图 · 于下方工坊拼接航图碎片')
+    return
+  }
+  routeMode.value = mode
+}
+
 /** 丹炉弹窗 */
 const alch = reactive({ open: false })
 /** 是否在炼丹时尝试升灵（额外耗灵魂力，有炸鼎风险） */
@@ -1490,7 +1970,16 @@ function roam() {
     return
   }
   cave.void.lingyun -= ROAM_COST
+  enc.lootMul = 1 // 普通域外产出倍率复位
+  enc.farMode = false
+  shipInFar = false // 普通域外古舟不继承远疆增强
   persistCave()
+
+  // 虚空古舟遗骸：约 7% 概率刷出独立奇遇（每次刷出都是全新一段，结束后可再刷）
+  if (!ship.open && Math.random() < SHIP_CHANCE) {
+    shipIntro()
+    return
+  }
 
   // 异火现世：约 7% 概率；从未收录且非帝炎的异火中抽，高排名更低概率
   if (!yihuoAll() && Math.random() < YIHUO_CHANCE) {
@@ -1570,12 +2059,8 @@ function roam() {
 function chooseOption(i) {
   const o = enc.options[i]
   if (!o || !enc.encounter) return
-  let hint = ''
-  let parts = []
   const enemy = enc.enemy
   const isFight = o.kind === 'fight'
-  const crushed = isFight && enemy > 0 && selfIdx.value >= enemy + 2
-  const wounded = isFight && enemy > 0 && selfIdx.value < enemy
 
   if (isFight) cave.void.killActions++
   else if (o.kind === 'dao') cave.void.daoActions++
@@ -1608,10 +2093,46 @@ function chooseOption(i) {
     return
   }
 
-  /* 域外所得灵魂力：击杀妖兽概率较高、论道 / 资源概率较低；重创则一无所获 */
-  let soulParts = []
-  let soulExtra = ''
-  if (!wounded) {
+  /* 出手：进入仙逆回合斗法（场地由路线决定），胜负回来后按原规则结算 */
+  if (isFight && enemy > 0) {
+    openDuel({
+      field: enc.farMode ? 'far' : 'void',
+      enemyIdx: enemy,
+      kind: enc.metType === '妖兽' ? 'yaoshou' : 'xiushi',
+      name: enc.metName,
+      onWin: () => encFightResult(o, 'win'),
+      onLose: () => encFightResult(o, 'lose'),
+      onFlee: () => encFightResult(o, 'flee')
+    })
+    return
+  }
+
+  encFightResult(o, 'none')
+}
+
+/**
+ * 域外遭遇结算
+ * mode：win 斗法得胜 / lose 斗法告负 / flee 遁走脱离 / none 非战斗选项（论道 · 资源 · 离去）
+ * 战败只折损修为与道心，本次已拾取的资源一律保留
+ */
+function encFightResult(o, mode) {
+  const enemy = enc.enemy
+  const isFight = o.kind === 'fight'
+  const crushed = isFight && enemy > 0 && selfIdx.value >= enemy + 2
+  let hint = ''
+  let parts = []
+
+  if (mode === 'flee') {
+    persistCave()
+    openResult({ tag: `${enc.metName} · 遁走`, text: '你寻隙脱身，未取分毫，亦未折损。' })
+    closeEnc()
+    return
+  }
+
+  /* 域外所得灵魂力：击杀妖兽概率较高、论道 / 资源概率较低；战败则一无所获 */
+  const soulParts = []
+  const soulExtra = ''
+  if (mode !== 'lose') {
     const killedYaoshou = isFight && enc.metType === '妖兽' && enemy > 0
     const rate = killedYaoshou ? KILL_SOUL_RATE : ROAM_SOUL_RATE
     if (Math.random() < rate) {
@@ -1624,29 +2145,30 @@ function chooseOption(i) {
     }
   }
 
-  if (crushed) {
-    // 境界碾压：材料掉落翻倍
-    parts = applyFx(o.fx, 2)
+  if (mode === 'lose') {
+    // 斗法告负：修为折损、道心动摇，已得材料保留
+    const loss = Math.max(20, Math.round(cave.exp * 0.1))
+    addVoidExp(-loss)
+    cave.void.daoxin = Math.max(0, cave.void.daoxin - 1)
+    hint = '【斗法告负】魔力耗尽，你被击退。此行已拾取的资源尽数保留。'
+    openResult({
+      tag: `${enc.metName} · 战败`,
+      text: `一番斗法终究不敌，你负伤退出战圈。修为 -${loss} · 道心 -1`,
+      parts: [{ text: `修为 -${loss}`, bad: true }, { text: '道心 -1', bad: true }],
+      hint, bad: true
+    })
+  } else if (crushed) {
+    // 境界碾压：材料掉落翻倍（远疆再叠加产出倍率）
+    parts = applyFx(o.fx, 2 * (enc.lootMul || 1))
     hint = '【境界碾压】你修为高于对方，对手难以抵挡，材料尽数落入你手。'
     openResult({
       tag: `${enc.metName} · 境界碾压`,
       text: '你境高一层如渊压顶，对方几无还手之力。' + o.text,
       parts: [...parts, ...soulParts], hint, extra: soulExtra, bad: false
     })
-  } else if (wounded) {
-    // 强战重创：无所得，修为大损
-    const loss = Math.max(30, Math.round(cave.exp * 0.15))
-    addVoidExp(-loss)
-    cave.void.daoxin = Math.max(0, cave.void.daoxin - 2)
-    hint = '【境界差距悬殊】对方修为远高于你，强行出手风险极大，慎战！'
-    openResult({
-      tag: `${enc.metName} · 重创`,
-      text: `你强行出手，被一击震伤，星海狼狈而退。修为 -${loss} · 道心 -2`,
-      parts, hint, bad: true
-    })
   } else {
-    // 交锋 / 论道 / 资源 / 离去
-    parts = applyFx(o.fx)
+    // 交锋 / 论道 / 资源 / 离去（远疆产出倍率叠加）
+    parts = applyFx(o.fx, enc.lootMul || 1)
     openResult({
       tag: enc.metName + (isFight ? ' · 出手' : ''),
       text: o.text,
@@ -1666,6 +2188,837 @@ function openResult({ tag, text, parts = [], hint = '', extra = '', bad = false 
   res.parts = parts.map((p) => ({ ...p, bad: p.bad || bad }))
   res.hint = hint
   res.extra = extra
+}
+
+/* ==================== 虚空古舟遗骸 · 多层探索状态机 ====================
+ * 状态：shipState 0 未遇见 → 1 甲板 → 2 内舱 → 3 主控室 → 4 探索完毕
+ * 全程在 ship 单一弹窗内结算与推进，不与共享 res 弹窗冲突。
+ * 中途战败：applyFx 已入账的材料 / 残页保留，直接结束，不再深入。
+ * 战斗敌人境界沿用 rollEnemy（仙逆体系）；不产异火 / 火系材料。
+ * ========================================================= */
+
+/** 开局：标记新的一段奇遇，弹出开场三选一 */
+function shipIntro() {
+  cave.void.shipState = 0
+  cave.void.shipDone = false
+  ship.gained = []
+  ship.enemy = 0
+  ship.enemyName = ''
+  ship.msg = ''
+  ship.resultParts = []
+  ship.bad = false
+  ship.scene = 'intro'
+  ship.tag = '远古遗迹 · 虚空古舟'
+  ship.title = '虚空古舟遗骸'
+  ship.text = '虚空之中，一艘巨大破碎古舟静静漂浮，伤痕累累，曾是远古修士的虚空航船。'
+  ship.options = [
+    { label: '登舟探索', act: 'board' },
+    { label: '在外探查', act: 'outside' },
+    { label: '直接离去', act: 'leave' }
+  ]
+  ship.open = true
+  persistCave()
+}
+
+function closeShip() {
+  // 兜底：若弹窗被中途关闭（点遮罩），也标记本次奇遇结束，避免状态悬空
+  if (cave.void.shipState < 4) {
+    cave.void.shipState = 4
+    cave.void.shipDone = true
+    persistCave()
+  }
+  ship.open = false
+}
+
+/** 统一结算：在古舟弹窗内展示结果，并用"继续"按钮推进 */
+function shipShowResult({ tag, title, text, parts = [], bad = false, next = 'close', extra = '' }) {
+  ship.scene = 'result'
+  ship.title = title || tag
+  ship.tag = tag
+  ship.text = text
+  ship.resultParts = parts
+  ship.bad = bad
+  ship.next = next
+  ship.msg = extra
+  ship.options = []
+  persistCave()
+}
+
+/** result 弹窗的"继续 / 收束"按钮：按 next 推进到下一层或结束本次奇遇 */
+function shipContinue() {
+  if (ship.next === 'toCabin') shipCabin()
+  else if (ship.next === 'toControl') shipControl()
+  else shipEnd()
+}
+
+/** 本次奇遇彻底结束：标记探索完毕，防止重复刷 */
+function shipEnd() {
+  cave.void.shipState = 4
+  cave.void.shipDone = true
+  persistCave()
+  closeShip()
+}
+
+/** 直接离去：无事发生，继续域外探险 */
+function shipLeave() {
+  cave.void.shipState = 4
+  cave.void.shipDone = true
+  persistCave()
+  shipShowResult({
+    tag: '虚空古舟', title: '就此离去',
+    text: '你放弃古舟，向着虚空深处前行。',
+    parts: [], next: 'close'
+  })
+}
+
+/** 在外探查：稳妥路线，少量普通灵草 + 普通矿石，结束 */
+function shipOutside() {
+  const parts = [
+    ...applyFx({ herb: 3, stone: 3 }),
+    { text: '拾得储物古戒 · 灵石 +8' }
+  ]
+  cave.void.stones += 8
+  shipShowResult({
+    tag: '虚空古舟 · 在外探查', title: '在外探查',
+    text: '你在外部远远观望，拾取飘散在外的零碎资源，不愿深入险境。',
+    parts, next: 'close'
+  })
+}
+
+/** 登舟探索：扣中等灵蕴，进入甲板，随机抽一条甲板事件 */
+function shipBoard() {
+  if (cave.void.lingyun < SHIP_BOARD_COST) {
+    ship.msg = `虚空灵蕴不足（需 ${SHIP_BOARD_COST}），无法登舟。你只能在舟外徘徊。`
+    return
+  }
+  cave.void.lingyun -= SHIP_BOARD_COST
+  cave.void.shipState = 1
+  persistCave()
+  shipDeck()
+}
+
+function shipLog(parts) {
+  if (Array.isArray(parts)) ship.gained.push(...parts)
+}
+
+/** 设置场景敌人信息（远疆古舟敌人境界更高） */
+function shipSetEnemy(name) {
+  ship.enemy = shipInFar ? rollFarEnemy() : rollEnemy()
+  ship.enemyName = name + (shipInFar ? '（远疆强化）' : '')
+}
+
+/** 敌人境界提示文案 */
+function shipEnemyHint() {
+  const e = ship.enemy
+  return `来敌境序 ${e} · ${enemyRealmText(e)}` +
+    (selfIdx.value >= e + 2 ? '　【境界碾压 · 材料翻倍】'
+      : selfIdx.value < e ? '　【境界悬殊 · 强战恐重创】' : '')
+}
+
+/** 甲板：随机抽一条事件 */
+function shipDeck() {
+  const events = [
+    {
+      tag: '甲板 · 残破遗骸',
+      text: '甲板躺着一具早已寂灭的远古修士遗骸，衣袍朽尽，唯余一枚古戒仍在指间幽幽生光。',
+      options: [
+        { label: '搜寻遗物', act: 'deckRelic' },
+        { label: '默哀离去', act: 'deckMourn' }
+      ]
+    },
+    {
+      tag: '甲板 · 游荡虚空虚影',
+      text: '一道残魂自甲板阴影中凝聚，嘶吼着向你袭来！',
+      battle: true, enemyName: '残魂虚影',
+      options: [
+        { label: '拔剑迎战', act: 'deckFight' },
+        { label: '避其锋芒 · 前往内舱', act: 'toCabin' }
+      ]
+    },
+    {
+      tag: '甲板 · 破损禁制阵基',
+      text: '甲板角落残存一处快要崩碎的禁制，阵纹明灭，似还锁着什么。',
+      options: [
+        { label: '尝试破解（耗灵蕴 15）', act: 'deckArray' },
+        { label: '绕开禁制 · 前往内舱', act: 'toCabin' }
+      ]
+    }
+  ]
+  const ev = events[Math.floor(Math.random() * events.length)]
+  ship.scene = 'deck'
+  ship.title = '第一层 · 甲板'
+  ship.tag = ev.tag
+  ship.text = ev.text
+  ship.options = ev.options
+  ship.enemy = 0
+  ship.enemyName = ''
+  if (ev.battle) {
+    shipSetEnemy(ev.enemyName)
+    ship.msg = shipEnemyHint()
+  } else {
+    ship.msg = '甲板处理完毕即可进入内舱。'
+  }
+}
+
+/** 内舱：随机抽一条事件 */
+function shipCabin() {
+  cave.void.shipState = 2
+  persistCave()
+  const events = [
+    {
+      tag: '内舱 · 储物密室',
+      text: '你发现一间被封印的储物密室，封印上灵光流转，内里隐有宝气。',
+      options: [
+        { label: '强行破开（有陷阱风险）', act: 'cabinForce' },
+        { label: '静心推演封印（耗灵蕴 20 · 稳妥）', act: 'cabinSeal' }
+      ]
+    },
+    {
+      tag: '内舱 · 传承留影玉璧',
+      text: '一面玉璧亮起，远古修士的留影缓缓浮现，似在传道。',
+      options: [
+        { label: '观看留影', act: 'cabinWatch' },
+        { label: '不观看 · 前往主控室', act: 'toControl' }
+      ]
+    },
+    {
+      tag: '内舱 · 虚空异兽残念',
+      text: '舱内黑暗之中，蛰伏着一头虚空异兽残念，双目幽绿，蓄势待发！',
+      battle: true, enemyName: '虚空异兽残念',
+      options: [
+        { label: '迎战残念', act: 'cabinFight' },
+        { label: '退避 · 前往主控室', act: 'toControl' }
+      ]
+    }
+  ]
+  const ev = events[Math.floor(Math.random() * events.length)]
+  ship.scene = 'cabin'
+  ship.title = '第二层 · 内舱'
+  ship.tag = ev.tag
+  ship.text = ev.text
+  ship.options = ev.options
+  ship.enemy = 0
+  ship.enemyName = ''
+  if (ev.battle) {
+    shipSetEnemy(ev.enemyName)
+    ship.msg = shipEnemyHint()
+  } else {
+    ship.msg = '内舱处理完毕即可前往主控室。'
+  }
+}
+
+/** 主控室：随机抽一条事件（含小概率彩蛋先辈遗信） */
+function shipControl() {
+  cave.void.shipState = 3
+  persistCave()
+  // 小概率彩蛋：先辈遗信（约 12%）
+  if (Math.random() < 0.12) {
+    ship.scene = 'egg'
+    ship.title = '主控室 · 彩蛋'
+    ship.tag = '先辈遗信'
+    ship.text = '你在角落找到一枚玉简，里面是这位舟主最后的遗言：「大道三千，吾独逆天。后来者，勿失本心。」字字泣血，你的神魂为之大震。'
+    ship.enemy = 0
+    ship.enemyName = ''
+    ship.options = [{ label: '读罢遗信 · 收束此行', act: 'eggRead' }]
+    ship.msg = '小概率彩蛋 · 大量灵魂感悟，无材料奖励。'
+    return
+  }
+  const events = [
+    {
+      tag: '主控室 · 古舟残存器灵',
+      text: '主控虚空之中，漂浮着古舟残存的器灵，无数道虚影汇成一具朦胧人形，审视着你。',
+      options: [
+        { label: '与其沟通（境界越高越易成）', act: 'controlTalk' },
+        { label: '强行出手（难度高 · 奖励丰厚）', act: 'controlForce' }
+      ]
+    },
+    {
+      tag: '主控室 · 星图石台',
+      text: '一座巨大星图石台静静矗立，星点流转，记载着古老虚空航路。',
+      options: [
+        { label: '仔细推演（耗灵蕴 60 · 必得古星图）', act: 'controlChart' },
+        { label: '粗略扫视', act: 'controlGlance' }
+      ]
+    }
+  ]
+  const ev = events[Math.floor(Math.random() * events.length)]
+  ship.scene = 'control'
+  ship.title = '第三层 · 主控室'
+  ship.tag = ev.tag
+  ship.text = ev.text
+  ship.options = ev.options
+  ship.enemy = 0
+  ship.enemyName = ''
+  ship.msg = '主控室为最终层，高风险高收益。'
+  if (ev.tag.includes('器灵')) shipSetEnemy('古舟器灵')
+}
+
+/**
+ * 古舟战斗：进入回合斗法（场地【古舟内部】，光影盾护盾更高）
+ * 胜则结算材料并推进；败则保留已得、结束本次探索
+ */
+function shipBattle(winFx, winText, nextOnWin) {
+  const enemy = ship.enemy || (shipInFar ? rollFarEnemy() : rollEnemy())
+  const isQiling = (ship.enemyName || '').includes('器灵')
+  // 远疆古舟：奖励材料整体更丰厚
+  if (shipInFar) {
+    for (const k of Object.keys(winFx || {})) {
+      winFx[k] = Math.ceil(Number(winFx[k]) * 1.6)
+    }
+  }
+  openDuel({
+    field: 'ship',
+    enemyIdx: enemy,
+    kind: shipInFar ? 'boss' : isQiling ? 'qiling' : 'canhun',
+    name: ship.enemyName || '古舟残魂',
+    onWin: () => {
+      const crushed = selfIdx.value >= enemy + 2
+      const parts = applyFx(winFx, crushed ? 2 : 1)
+      shipLog(parts)
+      shipShowResult({
+        tag: '虚空古舟 · 战胜', title: '战胜',
+        text: winText + (crushed ? '　【境界碾压 · 材料翻倍】' : ''),
+        parts, next: nextOnWin
+      })
+    },
+    onLose: () => {
+      const loss = Math.min(cave.void.lingyun, 20 + Math.floor(Math.random() * 15))
+      cave.void.lingyun -= loss
+      const parts = [{ text: `灵蕴 -${loss}`, bad: true }, ...ship.gained.slice()]
+      shipShowResult({
+        tag: '虚空古舟 · 战败', title: '退出古舟',
+        text: `${ship.enemyName || '强敌'}力量压过了你，你被迫退出古舟，本次探索到此为止。已拾取的收获全部保留。`,
+        parts, bad: true, next: 'close'
+      })
+    },
+    onFlee: () => {
+      shipShowResult({
+        tag: '虚空古舟 · 遁走', title: '抽身而退',
+        text: '你借着舟体断壁的遮挡抽身而退，此行到此为止。已拾取的收获全部保留。',
+        parts: ship.gained.slice(), bad: true, next: 'close'
+      })
+    }
+  })
+}
+
+/** 古舟选项分发：每个 act 对应一段结算，结算后进入 result 场景由"继续"推进 */
+function shipChoose(i) {
+  const o = ship.options[i]
+  if (!o) return
+  let parts = []
+  switch (o.act) {
+    case 'board': shipBoard(); return
+    case 'outside': shipOutside(); return
+    case 'leave': shipLeave(); return
+    case 'toCabin': shipCabin(); return
+    case 'toControl': shipControl(); return
+
+    /* ---------- 甲板事件 ---------- */
+    case 'deckRelic': {
+      const pei = 1 + Math.floor(Math.random() * 2)
+      const stones = 3 + Math.floor(Math.random() * 6)
+      parts = applyFx({ zhuQiPei: pei })
+      cave.void.stones += stones
+      parts.push({ text: `储物古戒 · 灵石 +${stones}` })
+      shipLog(parts)
+      shipShowResult({ tag: '甲板 · 残破遗骸', title: '搜寻遗物',
+        text: '你在遗骸指间摸到一枚储物古戒，其内藏有些许灵石与铸器胚材。', parts, next: 'toCabin' })
+      break
+    }
+    case 'deckMourn': {
+      const got = gainSoul(3, 6)
+      parts = [{ text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+      shipLog(parts)
+      shipShowResult({ tag: '甲板 · 残破遗骸', title: '默哀离去',
+        text: '你合掌默哀，不取其物。一丝灵魂感悟自遗骸残念中渡来。', parts, next: 'toCabin' })
+      break
+    }
+    case 'deckFight': {
+      const winFx = { zhouTong: 1 }
+      if (Math.random() < 0.5) winFx.gongfaPage = 1
+      shipBattle(winFx, '残魂溃散，你从舟体上敲下一块舟船古铜' + (winFx.gongfaPage ? '，并拾得一张功法残页' : '') + '。', 'toCabin')
+      break
+    }
+    case 'deckArray': {
+      if (cave.void.lingyun < 15) { ship.msg = '虚空灵蕴不足（需 15），无法破解禁制。'; return }
+      cave.void.lingyun -= 15
+      if (Math.random() < 0.6) {
+        const got = gainSoul(4, 8)
+        parts = [{ text: '灵蕴 -15', bad: true }, { text: `阵道感悟 · 灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+        shipLog(parts)
+        shipShowResult({ tag: '甲板 · 破损禁制', title: '破解成功',
+          text: '阵纹应手而解，一缕阵道感悟涌入识海，灵魂为之一振。', parts, next: 'toCabin' })
+      } else {
+        cave.void.lingyun = Math.max(0, cave.void.lingyun - 10)
+        parts = [{ text: '灵蕴 -15', bad: true }, { text: '禁制爆发 · 灵蕴 -10', bad: true }]
+        shipLog(parts)
+        shipShowResult({ tag: '甲板 · 破损禁制', title: '破解失败',
+          text: '禁制骤然爆发，反震之力令你灵蕴大损。你强忍伤势绕开禁制，向内舱而去。', parts, bad: true, next: 'toCabin' })
+      }
+      break
+    }
+
+    /* ---------- 内舱事件 ---------- */
+    case 'cabinForce': {
+      if (Math.random() < 0.22) {
+        const loss = 12
+        cave.void.lingyun = Math.max(0, cave.void.lingyun - loss)
+        parts = applyFx({ herb: 2, stone: 2 })
+        parts.push({ text: `陷阱触发 · 灵蕴 -${loss}`, bad: true })
+        shipLog(parts)
+        shipShowResult({ tag: '内舱 · 储物密室', title: '强行破开',
+          text: '你强行破开封印，虽有机关暗算，终是取走了密室所藏。', parts, next: 'toControl' })
+      } else {
+        parts = applyFx({ herb: 5, stone: 5 })
+        const gotPage = Math.random() < 0.4
+        if (gotPage) parts.push(...applyFx({ gongfaPage: 1 }))
+        shipLog(parts)
+        shipShowResult({ tag: '内舱 · 储物密室', title: '强行破开',
+          text: '封印应声而碎，稀有灵草与高阶矿石尽入囊中' + (gotPage ? '，你还拾得一张功法残页' : '') + '。', parts, next: 'toControl' })
+      }
+      break
+    }
+    case 'cabinSeal': {
+      if (cave.void.lingyun < 20) { ship.msg = '虚空灵蕴不足（需 20），无法推演封印。'; return }
+      cave.void.lingyun -= 20
+      parts = applyFx({ herb: 6, stone: 6, gongfaPage: 1 })
+      parts.push({ text: '灵蕴 -20', bad: true })
+      shipLog(parts)
+      shipShowResult({ tag: '内舱 · 储物密室', title: '静心推演',
+        text: '你静心推演，封印自行洞开，宝物安然取出，你还拾得一张功法残页。', parts, next: 'toControl' })
+      break
+    }
+    case 'cabinWatch': {
+      const got = gainSoul(6, 12)
+      parts = [{ text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+      const gotPiece = Math.random() < 0.55
+      if (gotPiece) parts.push(...applyFx({ chartPiece: 1 }))
+      shipLog(parts)
+      shipShowResult({ tag: '内舱 · 传承留影', title: '观看留影',
+        text: '留影中远古修士讲道之声萦绕识海，你若有所悟' + (gotPiece ? '，并记下一块航图碎片的位置' : '') + '。', parts, next: 'toControl' })
+      break
+    }
+    case 'cabinFight': {
+      shipBattle({ stone: 6, herb: 4, benyuanSui: 1, gongfaPage: 1 }, '虚空异兽残念被你击溃，散作漫天材料。', 'toControl')
+      break
+    }
+
+    /* ---------- 主控室事件 ---------- */
+    case 'eggRead': {
+      const got = gainSoul(18, 40)
+      parts = [{ text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+      shipLog(parts)
+      shipShowResult({ tag: '古舟 · 先辈遗信', title: '先辈遗信',
+        text: '先辈遗言字字泣血，你默立良久，神魂受其洗涤，一身通透。此行至此圆满。', parts, next: 'close' })
+      break
+    }
+    case 'controlTalk': {
+      const enemy = ship.enemy || rollEnemy()
+      const chance = Math.min(0.9, 0.35 + Math.max(0, selfIdx.value - enemy + 2) * 0.15)
+      if (Math.random() < chance) {
+        parts = applyFx({ zhouHeSui: 1 })
+        cave.void.hasStarChart = true
+        parts.push({ text: '完整古星图 · 解锁新域外路线' })
+        shipLog(parts)
+        shipShowResult({ tag: '古舟 · 器灵认可', title: '沟通成功',
+          text: '器灵认可了你的道心，将一枚舟核碎片与完整古星图相赠。虚空新路，自此向你敞开。', parts, next: 'close' })
+      } else {
+        ship.msg = '沟通失败，器灵躁动暴起！你被迫应战。'
+        ship.enemyName = '暴走器灵'
+        ship.options = [{ label: '应战器灵', act: 'controlForce' }]
+      }
+      break
+    }
+    case 'controlForce': {
+      shipBattle({ zhouHeSui: 2, zhouTong: 2, gongfaPage: 2, benyuanSui: 2 },
+        '你强势镇压器灵，夺取了舟核与大量高阶铸器材料。', 'close')
+      break
+    }
+    case 'controlChart': {
+      if (cave.void.lingyun < 60) { ship.msg = '虚空灵蕴不足（需 60），无法仔细推演。'; return }
+      cave.void.lingyun -= 60
+      cave.void.hasStarChart = true
+      const got = gainSoul(12, 25)
+      parts = [
+        { text: '灵蕴 -60', bad: true },
+        { text: '完整古星图 · 解锁新域外路线' },
+        { text: `灵魂力 +${got.power}` },
+        { text: `灵魂经验 +${got.exp}` }
+      ]
+      shipLog(parts)
+      shipShowResult({ tag: '古舟 · 星图石台', title: '仔细推演',
+        text: '你凝神推演星图石台，万千航路尽印识海，古星图终成，灵魂亦随之升华。', parts, next: 'close' })
+      break
+    }
+    case 'controlGlance': {
+      const got = gainSoul(2, 5)
+      parts = [{ text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+      shipLog(parts)
+      shipShowResult({ tag: '古舟 · 粗略扫视', title: '粗略扫视',
+        text: '你只匆匆扫视石台，得些许星道感悟，终究未能参透完整航路。', parts, next: 'close' })
+      break
+    }
+    default: break
+  }
+}
+
+/* ==================== 古舟 · 两套合成系统（独立入口） ==================== */
+
+/** ① 拼凑残页 · 合成功法 */
+function mergeGongfa() {
+  if (cave.void.gongfaPage < GONGGA_NEED) return
+  cave.void.gongfaPage -= GONGGA_NEED
+  const pool = GONGGA_POOL.filter((g) => !cave.void.mergedGongfa.includes(g.name))
+  if (pool.length) {
+    const g = pool[Math.floor(Math.random() * pool.length)]
+    cave.void.mergedGongfa.push(g.name)
+    cave.void.zhanli += g.power
+    persistCave()
+    openResult({
+      tag: '合成 · 功法残页',
+      text: `残页拼接完整，你习得一门新功法【${g.name}】，战力大涨！`,
+      parts: [{ text: `功法残页 -${GONGGA_NEED}`, bad: true }, { text: `战力 +${g.power}` }],
+      extra: `已习得功法：${cave.void.mergedGongfa.join('、')}`
+    })
+  } else {
+    const got = gainSoul(8, 15)
+    const stones = 20
+    cave.void.stones += stones
+    persistCave()
+    openResult({
+      tag: '合成 · 功法残页',
+      text: '残页所指功法你早已尽数掌握，残页化作一缕感悟融入识海。',
+      parts: [{ text: `功法残页 -${GONGGA_NEED}`, bad: true }, { text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }, { text: `灵石 +${stones}` }]
+    })
+  }
+}
+
+/** ② 拼接航图 · 合成古星图 */
+function mergeChart() {
+  if (cave.void.chartPiece < CHART_NEED) return
+  cave.void.chartPiece -= CHART_NEED
+  if (!cave.void.hasStarChart) {
+    cave.void.hasStarChart = true
+    persistCave()
+    openResult({
+      tag: '合成 · 航图碎片',
+      text: '碎片合一，古星图成型！虚空新路向你敞开。',
+      parts: [{ text: `航图碎片 -${CHART_NEED}`, bad: true }, { text: '完整古星图 · 已解锁新域外路线' }]
+    })
+  } else {
+    const got = gainSoul(6, 12)
+    persistCave()
+    openResult({
+      tag: '合成 · 航图碎片',
+      text: '星图信息你已熟知，碎片消散，化作一片虚空感悟。',
+      parts: [{ text: `航图碎片 -${CHART_NEED}`, bad: true }, { text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+    })
+  }
+}
+
+/* ==================== 虚空远疆 · 新域外路线 ====================
+ * 古星图解锁后方可进入，与普通域外为两个分开入口。
+ * 消耗灵蕴略多（FAR_COST）、敌人整体境界偏高、产出更好（lootMul）。
+ * 普通随机池沿用修士/妖兽/资源（仙逆境界）；专属奇遇池基础总概率 12%。
+ * 全程无异火 / 火系材料。远疆内亦可能刷出古舟（敌人更强、奖励更好）。
+ * ========================================================= */
+
+/** 掷远疆敌方境界：以自身境界为基线向上偏移，整体偏高（+1 ~ +5），极小概率踏天 */
+function rollFarEnemy() {
+  if (Math.random() < 0.05) return TATIAN_IDX
+  const delta = Math.floor(Math.random() * 5) + 1 // +1 ~ +5
+  return Math.min(TATIAN_IDX, Math.max(1, selfIdx.value + delta))
+}
+
+/**
+ * 远疆战斗：进入回合斗法（场地【虚空远疆】，定身术有概率落空）
+ * 胜给奖励（碾压翻倍），败则扣灵蕴；onResult 决定后续推进
+ */
+function farBattle(enemy, winFx, winText, onResult, kind = 'xiushi', name = '') {
+  openDuel({
+    field: 'far',
+    enemyIdx: enemy,
+    kind,
+    name,
+    onWin: () => {
+      const crushed = selfIdx.value >= enemy + 2
+      const parts = applyFx(winFx, crushed ? 2 : 1)
+      persistCave()
+      farShowResult({
+        tag: '远疆 · 战胜', title: crushed ? '境界碾压' : '战胜',
+        text: winText + (crushed ? '　【境界碾压 · 材料翻倍】' : ''), parts
+      })
+      if (onResult) onResult(true)
+    },
+    onLose: () => {
+      const loss = Math.min(cave.void.lingyun, 25 + Math.floor(Math.random() * 20))
+      cave.void.lingyun -= loss
+      persistCave()
+      farShowResult({
+        tag: '远疆 · 战败', title: '力有不逮',
+        text: `对方境界（境序 ${enemy} · ${enemyRealmText(enemy)}）远胜于你，你被一击震退，损失灵蕴 -${loss}。已得收获保留。`,
+        parts: [{ text: `灵蕴 -${loss}`, bad: true }], bad: true
+      })
+      if (onResult) onResult(false)
+    },
+    onFlee: () => {
+      persistCave()
+      farShowResult({
+        tag: '远疆 · 遁走', title: '抽身远遁',
+        text: '你借着虚空流速的紊乱抽身远遁，此行到此为止。已得收获保留。'
+      })
+      if (onResult) onResult(false)
+    }
+  })
+}
+
+/** 远疆探索主入口：扣消耗 / 计冷却 / 累计次数，然后掷遭遇 */
+function roamFar() {
+  if (!farUnlocked()) {
+    toast('虚空远疆需先合成古星图')
+    return
+  }
+  if (farCdLeft() > 0) {
+    openResult({ tag: '虚空远疆', text: '虚空远疆航路动荡，暂时无法通行，稍等片刻再来。' })
+    return
+  }
+  if (cave.void.lingyun < FAR_COST) {
+    openResult({ tag: '虚空远疆', text: '虚空灵蕴不足，无法踏入远疆。' })
+    return
+  }
+  cave.void.lingyun -= FAR_COST
+  cave.void.yuanjiangCount = Math.max(0, Math.floor(Number(cave.void.yuanjiangCount) || 0)) + 1
+  cave.void.yuanjiangCd = Date.now() + FAR_CD_MS
+  persistCave()
+
+  // 专属奇遇池：基础总概率 12%
+  if (Math.random() < FAR_EVENT_CHANCE) {
+    farSpecial()
+    return
+  }
+
+  // 远疆也会刷出古舟（敌人境界更高、奖励更好）
+  if (!ship.open && Math.random() < FAR_SHIP_CHANCE) {
+    shipInFar = true
+    shipIntro()
+    return
+  }
+  shipInFar = false
+
+  // 普通随机池：修士 / 妖兽 / 资源，敌人境界偏高，产出更好
+  enc.lootMul = 2
+  enc.farMode = true
+  if (Math.random() < 0.72) {
+    const enemy = rollFarEnemy()
+    const data = ENCOUNTERS[enemy - 1]
+    const metType = Math.random() < 0.5 ? '修士' : '妖兽'
+    enc.open = true
+    enc.encounter = data
+    enc.kindName = `远疆遭遇 · ${enemyRealmText(enemy)}`
+    enc.metName = metType === '修士' ? data.xiushi : data.yaoshou
+    enc.metType = metType
+    enc.enemy = enemy
+    enc.text = data.text
+    enc.options = data.options
+  } else {
+    const ev = RESOURCE_EVENTS[Math.floor(Math.random() * RESOURCE_EVENTS.length)]
+    enc.open = true
+    enc.encounter = ev
+    enc.kindName = `远疆资源 · ${ev.kindName}`
+    enc.metName = ev.name
+    enc.metType = ''
+    enc.enemy = 0
+    enc.text = ev.text
+    enc.options = ev.options
+  }
+}
+
+/** 远疆专属奇遇弹窗：结算展示（result 场景） */
+function farShowResult({ tag, title, text, parts = [], bad = false, extra = '' }) {
+  farEv.scene = 'result'
+  farEv.title = title || tag
+  farEv.tag = tag
+  farEv.text = text
+  farEv.resultParts = parts
+  farEv.bad = bad
+  farEv.msg = extra
+  farEv.options = []
+  persistCave()
+}
+function closeFar() {
+  farEv.open = false
+}
+
+/** 抽取一个远疆专属奇遇（4 种随机） */
+function farSpecial() {
+  const kinds = ['jade', 'stranger', 'nest', 'stream']
+  const kind = kinds[Math.floor(Math.random() * kinds.length)]
+  const defs = {
+    jade: {
+      title: '奇遇 · 虚空碎玉台', tag: '虚空碎玉台',
+      text: '虚空深处，一座断裂的玉台悬浮，上面布满古老道纹。',
+      tip: '道纹玉屑可作铸器辅料，令成品武器额外增加战力',
+      options: [
+        { label: '静心参悟道纹（耗灵蕴 20）', act: 'jadeMeditate' },
+        { label: '搜刮玉台缝隙', act: 'jadeLoot' },
+        { label: '直接离开', act: 'leave' }
+      ]
+    },
+    stranger: {
+      title: '奇遇 · 流亡散修', tag: '流亡散修',
+      text: '一名满身伤痕的散修在此漂泊，警惕地望着你。',
+      tip: '交谈或赠丹方，或反目开战；高阶丹方可解锁更高品级丹药',
+      options: [
+        { label: '上前交谈', act: 'strangerTalk' },
+        { label: '默默绕行', act: 'strangerPass' },
+        { label: '主动出手夺宝', act: 'strangerRob' }
+      ]
+    },
+    nest: {
+      title: '奇遇 · 虚空兽巢残穴', tag: '虚空兽巢残穴',
+      text: '一处已经废弃大半的虚空兽巢穴，还残留着淡淡的兽息。',
+      tip: '兽骨、兽核皆为高阶铸器材料',
+      options: [
+        { label: '入内搜寻', act: 'nestSearch' },
+        { label: '在洞口观望', act: 'nestWatch' },
+        { label: '转身离开', act: 'leave' }
+      ]
+    },
+    stream: {
+      title: '奇遇 · 虚空静流', tag: '虚空静流',
+      text: '这片区域虚空流速放缓，四周一片安宁。',
+      tip: '打坐修行可增修为与灵魂力，并令本次远疆消耗降低',
+      options: [
+        { label: '就地打坐修行（耗灵蕴 10）', act: 'streamMeditate' },
+        { label: '不停留，继续赶路', act: 'leave' }
+      ]
+    }
+  }
+  const d = defs[kind]
+  farEv.scene = kind
+  farEv.open = true
+  farEv.title = d.title
+  farEv.tag = d.tag
+  farEv.text = d.text
+  farEv.msg = d.tip
+  farEv.options = d.options
+  farEv.resultParts = []
+  farEv.bad = false
+  farEv.enemy = 0
+  farEv.enemyName = ''
+}
+
+/** 远疆专属奇遇选项分发 */
+function farChoose(i) {
+  const o = farEv.options[i]
+  if (!o) return
+  let parts = []
+  switch (o.act) {
+    case 'leave':
+      farShowResult({ tag: '虚空远疆', title: '继续前行', text: '你不愿久留，继续向虚空深处前行。' })
+      return
+
+    /* ---------- 奇遇1：虚空碎玉台 ---------- */
+    case 'jadeMeditate': {
+      if (cave.void.lingyun < 20) { farEv.msg = '虚空灵蕴不足（需 20），无法参悟。'; return }
+      cave.void.lingyun -= 20
+      if (Math.random() < 0.65) {
+        const got = gainSoul(8, 14)
+        parts = [{ text: '灵蕴 -20', bad: true }, { text: `灵魂力 +${got.power}` }, { text: `灵魂经验 +${got.exp}` }]
+        if (Math.random() < 0.4) {
+          parts.push(...applyFx({ daoJade: 1 }))
+          parts.push({ text: '你拾取一块泛着微光的道纹玉屑。' })
+        }
+        persistCave()
+        farShowResult({
+          tag: '虚空碎玉台 · 参悟', title: '参悟道纹',
+          text: '道纹流转，玄妙感悟涌入脑海。', parts
+        })
+      } else {
+        const got = gainSoul(2, 4)
+        parts = [{ text: '灵蕴 -20', bad: true }, { text: `微弱感悟 · 灵魂经验 +${got.exp}` }]
+        persistCave()
+        farShowResult({ tag: '虚空碎玉台 · 参悟', title: '参悟未成', text: '道纹玄奥难解，你只得一丝微弱感悟。', parts, bad: true })
+      }
+      return
+    }
+    case 'jadeLoot': {
+      parts = applyFx({ stone: 8, zhouTong: 1 })
+      persistCave()
+      farShowResult({ tag: '虚空碎玉台 · 搜刮', title: '搜刮玉台', text: '你在玉台缝隙翻找，收获一些高阶矿石与古铜。', parts })
+      return
+    }
+
+    /* ---------- 奇遇2：流亡散修 ---------- */
+    case 'strangerTalk': {
+      if (Math.random() < 0.55) {
+        // 友好：赠高阶丹方 + 少量灵草
+        const r = useDanfang()
+        parts = [...applyFx({ herb: 3 }), { text: `高阶丹方 ×1 · ${r.grade}（丹道熟练度 +${r.added}）` }]
+        persistCave()
+        farShowResult({
+          tag: '流亡散修 · 交谈', title: '以诚相交',
+          text: '散修见你无意夺宝，心生感激，赠你一张高阶丹方后飘然而去。', parts,
+          extra: '高阶丹方已录入炼丹系统 · 可解锁更高品级丹药'
+        })
+      } else {
+        // 敌对：疑心夺宝，开战
+        farBattle(rollFarEnemy(), { herb: 6, stone: 5, daoJade: 1 }, '散修疑心你要夺宝，率先发难。你被迫应战并将其击退。', null, 'xiushi', '流亡散修')
+      }
+      return
+    }
+    case 'strangerPass':
+      farShowResult({ tag: '流亡散修 · 绕行', title: '默默绕行', text: '你与散修擦肩而过，各行其道，相安无事。' })
+      return
+    case 'strangerRob': {
+      // 必定开战，奖励更丰厚
+      farBattle(rollFarEnemy(), { herb: 10, stone: 9, daoJade: 2, zhouHeSui: 1 }, '你悍然出手，将散修击溃，夺其储物之物，收获颇丰。', null, 'xiushi', '流亡散修')
+      return
+    }
+
+    /* ---------- 奇遇3：虚空兽巢残穴 ---------- */
+    case 'nestSearch': {
+      if (Math.random() < 0.32) {
+        // 小概率：残存异兽，触发战斗
+        farBattle(rollFarEnemy(), { beastCore: 1, beastBone: 3, herb: 4 }, '巢中残存的虚空异兽被你斩杀，兽骸之中藏有兽核。', null, 'yishou', '虚空异兽')
+      } else {
+        // 大概率：高阶灵草 + 兽骨
+        parts = applyFx({ herb: 7, beastBone: 2 })
+        persistCave()
+        farShowResult({ tag: '兽巢残穴 · 搜寻', title: '入内搜寻', text: '巢穴废弃已久，你寻得高阶灵草与几根坚硬兽骨。', parts })
+      }
+      return
+    }
+    case 'nestWatch': {
+      parts = applyFx({ herb: 2, stone: 2 })
+      persistCave()
+      farShowResult({ tag: '兽巢残穴 · 观望', title: '洞口观望', text: '你在洞口观望，拾得些许普通材料，未曾惊动巢中凶物。', parts })
+      return
+    }
+
+    /* ---------- 奇遇4：虚空静流 ---------- */
+    case 'streamMeditate': {
+      if (cave.void.lingyun < 10) { farEv.msg = '虚空灵蕴不足（需 10），无法打坐。'; return }
+      cave.void.lingyun -= 10
+      const got = gainSoul(5, 10)
+      addVoidExp(40)
+      // 本次远疆消耗降低：直接返还部分灵蕴
+      const refund = 15
+      cave.void.lingyun = Math.min(VOID_MAX, cave.void.lingyun + refund)
+      parts = [
+        { text: '灵蕴 -10', bad: true },
+        { text: '修为感悟 +40' },
+        { text: `灵魂力 +${got.power}` },
+        { text: `灵魂经验 +${got.exp}` },
+        { text: `静流增益 · 灵蕴 +${refund}（本次消耗降低）` }
+      ]
+      persistCave()
+      farShowResult({ tag: '虚空静流 · 打坐', title: '静心修行', text: '借虚空静流之势，你静心修行。', parts })
+      return
+    }
+    default:
+      break
+  }
 }
 
 /* ==================== 工坊 · 丹炉 ==================== */
@@ -2557,6 +3910,9 @@ function doBreakthrough() {
 .bl-btn.refine.peak { border-color: rgba(232, 198, 107, 0.4); color: rgba(232, 198, 107, 0.6); background: transparent; cursor: default; }
 .bl-btn.evolve { border-color: rgba(255, 140, 90, 0.7); color: #ffb08a; background: linear-gradient(100deg, rgba(255, 120, 60, 0.18), rgba(232, 198, 107, 0.14)); }
 .bl-btn.evolve:hover { background: linear-gradient(100deg, rgba(255, 120, 60, 0.34), rgba(232, 198, 107, 0.26)); }
+.bl-btn.engrave { border-color: rgba(201, 166, 255, 0.55); color: #d9c8ff; background: linear-gradient(100deg, rgba(201, 166, 255, 0.14), rgba(8, 9, 22, 0.4)); }
+.bl-btn.engrave:hover:not(:disabled) { border-color: #c9a6ff; background: rgba(201, 166, 255, 0.24); }
+.bl-btn.engrave:disabled { opacity: 0.35; cursor: not-allowed; }
 .bl-lv.evolved { border-color: rgba(255, 140, 90, 0.7); color: #ffb08a; background: rgba(255, 120, 60, 0.12); }
 
 /* ---------- 异火图鉴入口 ---------- */
@@ -2609,6 +3965,37 @@ function doBreakthrough() {
 .oi-name { font-size: 9px; letter-spacing: 0.3px; color: rgba(233, 238, 251, 0.66); }
 .oi-val { font-size: 12px; font-weight: 600; color: #c9a6ff; }
 .ore-tip { margin-top: 6px; font-size: 9px; letter-spacing: 0.5px; color: rgba(233, 238, 251, 0.32); }
+
+/* ---------- 古舟遗藏 ---------- */
+.ship-bag {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(184, 166, 255, 0.2);
+}
+.sb-head {
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.6px; color: #e8c66b;
+}
+.sb-head span { font-size: 9px; font-weight: 400; color: rgba(233, 238, 251, 0.34); letter-spacing: 0.3px; }
+.sb-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 7px;
+}
+.sb-item {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 1px; border-radius: 8px;
+  background: linear-gradient(160deg, rgba(232, 198, 107, 0.1), rgba(8, 9, 22, 0.5));
+  border: 1px solid rgba(232, 198, 107, 0.24); transition: 0.2s;
+}
+.sb-item.none { opacity: 0.42; }
+.sbi-ico { font-size: 13px; }
+.sbi-name { font-size: 8px; letter-spacing: 0.2px; color: rgba(233, 238, 251, 0.62); text-align: center; }
+.sbi-val { font-size: 12px; font-weight: 600; color: #f2d98a; }
+.sb-chart {
+  display: flex; flex-direction: column; gap: 3px; margin-top: 8px;
+  font-size: 9px; letter-spacing: 0.3px; color: rgba(233, 238, 251, 0.4);
+}
+.sb-chart.on { color: #e8c66b; }
+.sb-gf { color: #c9a6ff; font-size: 9px; line-height: 1.4; }
 
 .bag-tip {
   margin-top: 8px;
@@ -2732,6 +4119,57 @@ function doBreakthrough() {
   color: #e8c66b;
 }
 
+/* 古舟合成按钮（跨整行，紫金色） */
+.work-btn.ship {
+  grid-column: 1 / -1;
+  border-color: rgba(201, 166, 255, 0.42);
+  background: linear-gradient(160deg, rgba(201, 166, 255, 0.12), rgba(232, 198, 107, 0.08), rgba(8, 9, 22, 0.6));
+}
+.work-btn.ship:hover:not(:disabled) {
+  border-color: rgba(232, 198, 107, 0.85);
+  box-shadow: 0 0 18px rgba(201, 166, 255, 0.28);
+}
+.work-btn.ship .wb-cost { color: rgba(242, 217, 138, 0.82); }
+.work-btn.ship .wb-gain { color: #c9a6ff; }
+
+/* ---------- 虚空古舟弹窗 ---------- */
+.ship-modal {
+  border-color: rgba(232, 198, 107, 0.5) !important;
+  background: linear-gradient(165deg, rgba(24, 20, 42, 0.98), rgba(8, 9, 22, 0.98)) !important;
+  box-shadow: 0 0 40px rgba(232, 198, 107, 0.18), inset 0 0 30px rgba(201, 166, 255, 0.06);
+}
+.sm-kicker {
+  margin: 0 0 4px; text-align: center;
+  font-size: 10px; letter-spacing: 2px; color: rgba(232, 198, 107, 0.7);
+}
+.sm-tag {
+  margin: 0 0 10px; text-align: center;
+  font-size: 13px; font-weight: 600; letter-spacing: 1px; color: #e8c66b;
+}
+.sm-tag.bad { color: #ff8a8a; }
+.sm-realm { margin: 0 0 8px; text-align: center; font-size: 11px; }
+.sm-text {
+  margin: 0 0 14px; font-size: 13px; line-height: 1.8;
+  color: rgba(233, 238, 251, 0.86); text-align: justify;
+}
+.sm-parts {
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 0 12px;
+}
+.sm-part {
+  padding: 4px 9px; border-radius: 12px; font-size: 11px;
+  color: #e8c66b; background: rgba(232, 198, 107, 0.1);
+  border: 1px solid rgba(232, 198, 107, 0.28);
+}
+.sm-part.bad { color: #ff9a9a; background: rgba(255, 90, 90, 0.1); border-color: rgba(255, 90, 90, 0.3); }
+.sm-msg {
+  margin: 10px 0 0; text-align: center; font-size: 10px;
+  letter-spacing: 0.4px; color: rgba(201, 166, 255, 0.7);
+}
+.sm-tip {
+  margin: 12px 0 0; text-align: center; font-size: 9px;
+  letter-spacing: 0.3px; color: rgba(233, 238, 251, 0.3);
+}
+
 .wb-name {
   font-size: 14px;
   letter-spacing: 2px;
@@ -2761,6 +4199,50 @@ function doBreakthrough() {
   flex-direction: column;
   align-items: stretch;
 }
+
+/* ---------- 两条域外路线入口 ---------- */
+.route-tabs { display: flex; gap: 8px; margin: 8px 0 12px; }
+.route-tab {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 10px 6px; border-radius: 10px; cursor: pointer; transition: 0.2s;
+  border: 1px solid rgba(184, 166, 255, 0.25);
+  background: rgba(184, 166, 255, 0.06); color: rgba(233, 238, 251, 0.7);
+}
+.route-tab:hover:not(.locked) { border-color: rgba(184, 166, 255, 0.6); transform: translateY(-1px); }
+.route-tab.on {
+  border-color: rgba(184, 166, 255, 0.85);
+  background: linear-gradient(160deg, rgba(184, 166, 255, 0.18), rgba(8, 9, 22, 0.5));
+  box-shadow: 0 0 16px rgba(184, 166, 255, 0.22);
+}
+.route-tab.far { border-color: rgba(232, 198, 107, 0.3); background: rgba(232, 198, 107, 0.05); }
+.route-tab.far:hover:not(.locked) { border-color: rgba(232, 198, 107, 0.7); }
+.route-tab.far.on {
+  border-color: rgba(232, 198, 107, 0.9);
+  background: linear-gradient(160deg, rgba(232, 198, 107, 0.2), rgba(8, 9, 22, 0.5));
+  box-shadow: 0 0 16px rgba(232, 198, 107, 0.25);
+}
+.route-tab.locked { opacity: 0.5; cursor: not-allowed; }
+.rt-ico { font-size: 18px; line-height: 1; }
+.route-tab.far .rt-ico { color: #e8c66b; }
+.rt-name { font-size: 13px; font-weight: 600; letter-spacing: 0.5px; }
+.rt-sub { font-size: 9px; letter-spacing: 0.3px; color: rgba(233, 238, 251, 0.4); }
+.far-desc { font-size: 12px; }
+.far-locked { display: flex; flex-direction: column; }
+.far-stats {
+  display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0;
+  font-size: 11px; letter-spacing: 0.4px; color: rgba(233, 238, 251, 0.55);
+}
+.far-stats b { color: #e8c66b; }
+.far-stats .cd { color: #ff9a9a; }
+.far-stats .ok { color: #8fe0c0; }
+.roam-btn.far {
+  border-color: rgba(232, 198, 107, 0.6);
+  background: linear-gradient(100deg, rgba(232, 198, 107, 0.28), rgba(184, 166, 255, 0.16));
+  color: #f6e4a8;
+}
+.roam-btn.far:hover:not(:disabled) { border-color: #e8c66b; box-shadow: 0 0 20px rgba(232, 198, 107, 0.35); }
+.roam-btn.far:disabled { opacity: 0.55; cursor: not-allowed; }
+.far-modal .sm-kicker { color: #e8c66b; }
 
 .roam-desc {
   font-size: 13px;
@@ -3825,4 +5307,146 @@ function doBreakthrough() {
 .fj-state b { color: #8affc4; }
 .fj-next { margin: 6px 0 0; font-size: 11px; color: #d9b98a; line-height: 1.5; }
 .fj-max { margin: 6px 0 0; font-size: 11px; color: #ffe08a; font-weight: 700; }
+
+
+/* 斗法面板（域外前行区展示） */
+.duel-attr {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  margin: 0 0 10px; padding: 8px 11px; border-radius: 10px;
+  font-size: 10px; color: rgba(233, 238, 251, 0.45);
+  background: rgba(10, 12, 26, 0.55); border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.duel-attr .da-title { font-size: 10px; letter-spacing: 2px; color: #6fe9ff; margin-right: 2px; }
+.duel-attr b { color: #f2e6c8; font-size: 11px; }
+.duel-attr .da-dim b { color: rgba(233, 238, 251, 0.5); }
+
+/* ==================== 仙逆回合斗法 ==================== */
+.duel-mask { z-index: 70; }
+.duel-modal {
+  width: min(560px, calc(100vw - 28px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  text-align: left;
+  padding: 22px 20px 18px;
+}
+.du-head { display: flex; align-items: center; justify-content: space-between; }
+.du-field {
+  font-size: 12px; letter-spacing: 2px; color: #6fe9ff;
+  border: 1px solid rgba(111, 233, 255, 0.4); border-radius: 999px; padding: 3px 12px;
+  background: rgba(111, 233, 255, 0.08);
+}
+.du-round { font-size: 12px; letter-spacing: 1px; color: rgba(232, 198, 107, 0.85); }
+.du-field-tip { margin: 6px 0 12px; font-size: 11px; color: rgba(233, 238, 251, 0.42); }
+
+.du-side {
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
+  background: rgba(10, 12, 26, 0.6); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.du-side.foe { border-color: rgba(255, 110, 110, 0.22); background: rgba(40, 12, 18, 0.42); }
+.du-side.mine { border-color: rgba(111, 233, 255, 0.22); background: rgba(10, 26, 34, 0.42); }
+.du-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.du-name { font-size: 14px; font-weight: 700; color: #f2e6c8; }
+.du-realm { font-size: 11px; color: rgba(233, 238, 251, 0.5); }
+.du-magic { font-style: normal; color: #ff8f5f; margin-left: 2px; }
+.du-magic.off { color: rgba(255, 255, 255, 0.16); }
+
+.du-bar {
+  position: relative; height: 14px; margin: 8px 0 6px;
+  border-radius: 7px; overflow: hidden; background: rgba(8, 9, 22, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.du-bar .fill { display: block; height: 100%; transition: width 0.28s ease; }
+.du-bar .fill.foe { background: linear-gradient(90deg, #ff5b5b, #ff9b6b); }
+.du-bar .fill.mine { background: linear-gradient(90deg, #35d1c0, #8affc4); }
+.du-bar-txt {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 10px; letter-spacing: 0.5px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.du-energy { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.de-label { font-size: 10px; color: rgba(233, 238, 251, 0.42); margin-right: 2px; }
+.du-pip {
+  width: 7px; height: 12px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1); display: inline-block;
+}
+.du-pip.on { background: linear-gradient(180deg, #ffd98a, #e8a13f); box-shadow: 0 0 5px rgba(232, 176, 70, 0.6); }
+.de-num { margin-left: 4px; font-size: 10px; color: #e8c66b; }
+
+.du-sts { display: flex; flex-wrap: wrap; gap: 5px; }
+.du-chip {
+  font-style: normal; font-size: 10px; padding: 2px 7px; border-radius: 999px;
+  color: rgba(233, 238, 251, 0.62); border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+.du-chip.shield { color: #8fd8ff; border-color: rgba(143, 216, 255, 0.4); background: rgba(143, 216, 255, 0.09); }
+.du-chip.dim { color: rgba(233, 238, 251, 0.34); }
+.du-chip.dot, .du-chip.armor { color: #ff9b9b; border-color: rgba(255, 155, 155, 0.35); }
+.du-chip.seal, .du-chip.bind { color: #d9a6ff; border-color: rgba(217, 166, 255, 0.35); }
+.du-chip.confuse, .du-chip.slow { color: #ffd98a; border-color: rgba(255, 217, 138, 0.35); }
+.du-chip.amp { color: #8affc4; border-color: rgba(138, 255, 196, 0.35); }
+
+.du-log {
+  height: 104px; overflow-y: auto; margin-bottom: 10px; padding: 8px 10px;
+  border-radius: 10px; background: rgba(4, 5, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11px; line-height: 1.65;
+}
+.du-log p { margin: 0; color: rgba(233, 238, 251, 0.66); }
+.du-log p.good { color: #8affc4; }
+.du-log p.bad { color: #ff9b9b; }
+.du-log p.sys { color: rgba(232, 198, 107, 0.75); }
+
+.du-attrs {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px;
+  font-size: 10px; color: rgba(233, 238, 251, 0.45);
+}
+.du-attrs b { color: #f2e6c8; font-size: 11px; }
+.du-attrs .dim b { color: rgba(233, 238, 251, 0.5); }
+
+.du-skills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+.du-skill {
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  padding: 9px 11px; border-radius: 10px; cursor: pointer;
+  color: #f2e6c8; border: 1px solid rgba(232, 198, 107, 0.34);
+  background: linear-gradient(140deg, rgba(52, 44, 22, 0.6), rgba(16, 16, 30, 0.7));
+  transition: all 0.16s ease;
+}
+.du-skill:hover:not(:disabled) { border-color: rgba(255, 217, 138, 0.8); transform: translateY(-1px); }
+.du-skill:disabled { opacity: 0.34; cursor: not-allowed; }
+.ds-top { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; }
+.ds-ico { font-style: normal; color: #e8c66b; }
+.ds-meta { font-size: 9px; color: rgba(233, 238, 251, 0.42); }
+
+.du-utils { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.du-utils button {
+  padding: 8px 4px; border-radius: 8px; cursor: pointer; font-size: 11px;
+  color: #cfe3ff; border: 1px solid rgba(111, 233, 255, 0.26);
+  background: rgba(20, 30, 46, 0.6); transition: all 0.16s ease;
+}
+.du-utils button:hover:not(:disabled) { border-color: rgba(111, 233, 255, 0.7); color: #fff; }
+.du-utils button:disabled { opacity: 0.32; cursor: not-allowed; }
+.du-utils button.flee { color: #ffb08a; border-color: rgba(255, 140, 90, 0.34); }
+
+.du-sub {
+  margin-top: 8px; padding: 8px; border-radius: 10px;
+  background: rgba(6, 8, 18, 0.72); border: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.du-sub-tip { margin: 0 0 2px; font-size: 10px; color: rgba(233, 238, 251, 0.4); }
+.du-sub-btn {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  color: #f2e6c8; border: 1px solid rgba(232, 198, 107, 0.22);
+  background: rgba(28, 26, 44, 0.7); text-align: left;
+}
+.du-sub-btn:hover:not(:disabled) { border-color: rgba(232, 198, 107, 0.7); }
+.du-sub-btn:disabled { opacity: 0.34; cursor: not-allowed; }
+.ds-x { font-size: 10px; color: rgba(233, 238, 251, 0.42); }
+
+.du-result {
+  margin: 10px 0 12px; text-align: center; font-size: 13px; line-height: 1.7;
+  color: #f2e6c8;
+}
+.du-result.win { color: #8affc4; }
+.du-result.lose { color: #ff9b9b; }
 </style>

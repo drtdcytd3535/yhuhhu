@@ -733,7 +733,26 @@ export function genVoid() {
     daoActions: 0,       // 守心次数（论道 / 观幻）
     fenjueLearned: 0,    // 焚决是否习得：0 未习得 / 1 已习得（斗帝功法，增幅收服异火）
     fenjueLevel: 0,      // 焚决等级 0–10（只提升收服异火概率，不改异火丹/锻加成）
-    lastVisit: 0         // 上次离开虚空面板的毫秒时间戳（离线灵蕴回复用）
+    lastVisit: 0,        // 上次离开虚空面板的毫秒时间戳（离线灵蕴回复用）
+
+    // ===== 虚空古舟遗骸奇遇（独立奇遇，随 void_json 落库，不产异火）=====
+    shipState: 0,        // 古舟状态：0 未遇见 / 1 甲板 / 2 内舱 / 3 主控室 / 4 探索完毕
+    shipDone: false,     // 本次奇遇是否结束（防止重复刷）
+    gongfaPage: 0,       // 功法残页数量（6 张合成功法）
+    chartPiece: 0,       // 航图碎片数量（5 块合成古星图）
+    hasStarChart: false, // 是否拥有古星图（解锁新域外路线）
+    mergedGongfa: [],    // 已合成功法名列表（避免重复获取）
+    zhouTong: 0,         // 舟船古铜｜高阶铸器材料
+    zhouHeSui: 0,        // 舟核碎片｜高阶铸器材料
+    zhuQiPei: 0,         // 铸器胚材｜铸器材料
+
+    // ===== 虚空远疆（古星图解锁后的新域外路线，无异火）=====
+    yuanjiangCd: 0,      // 远疆探索冷却截止时间戳（毫秒）；> now 时不可进入
+    yuanjiangCount: 0,   // 远疆累计探索次数
+    daoJade: 0,          // 道纹玉屑｜铸器辅料，成品武器额外 +战力
+    beastBone: 0,        // 兽骨｜高阶铸器材料
+    beastCore: 0,        // 兽核｜高阶铸器材料
+    danfangUnlock: 0     // 高阶丹方解锁计数（提升丹道熟练度以解锁高品级丹方）
   }
 }
 
@@ -767,6 +786,7 @@ export function fillVoid(v) {
         const from = String(x.from || (info ? info.from : ''))
         const evolved = x.evolved === true && name === EVOLVED_NAME
         const evolvePrice = Math.max(0, Math.floor(Number(x.evolvePrice) || 0))
+        const daoBonus = Math.max(0, Math.floor(Number(x.daoBonus) || 0)) // 道纹玉屑铸器附加战力
         const power = evolved
           ? Math.max(0, Math.floor(Number(x.power) || 0))
           : info
@@ -774,7 +794,7 @@ export function fillVoid(v) {
             : Math.max(0, Math.floor(Number(x.power) || 0))
         return {
           id: String(x.id || `${name}_${tier}_${quality}${info ? '_L' + level : ''}`),
-          name, from, tier, quality, level, power,
+          name, from, tier, quality, level, power, daoBonus,
           count: Math.max(0, Math.floor(Number(x.count) || 0)),
           equipped: !!x.equipped,
           ...(evolved ? { evolved: true, evolvePrice } : {})
@@ -803,6 +823,13 @@ export function fillVoid(v) {
       const clean = {}
       for (const def of SOUL_MATS) clean[def.key] = Math.max(0, Math.floor(Number(m[def.key]) || 0))
       out[k] = clean
+    } else if (k === 'shipDone' || k === 'hasStarChart') {
+      out[k] = val === true || val === 1 || val === 'true'
+    } else if (k === 'mergedGongfa') {
+      const arr = Array.isArray(val) ? val : []
+      out[k] = [...new Set(arr.filter((x) => typeof x === 'string' && x).map(String))]
+    } else if (k === 'shipState') {
+      out[k] = Math.min(4, Math.max(0, Math.floor(Number(val) || 0)))
     } else out[k] = Math.max(0, Math.floor(Number(val) || 0))
   }
   return out
@@ -1842,10 +1869,11 @@ export function weaponSellPrice(w) {
 
 /** 武器当前战力：神兵按当前基础价换算 × 品质系数；旧档沿用已存 power */
 export function weaponPower(w) {
+  const daoBonus = Math.max(0, Math.floor(Number(w && w.daoBonus) || 0))
   if (isGodWeapon(w)) {
-    return Math.max(1, Math.round(weaponBasePrice(w) / POWER_PRICE_DIVISOR * qualityInfo(w.quality).mul))
+    return Math.max(1, Math.round(weaponBasePrice(w) / POWER_PRICE_DIVISOR * qualityInfo(w.quality).mul)) + daoBonus
   }
-  return Math.max(0, Math.floor(Number(w.power) || 0))
+  return Math.max(0, Math.floor(Number(w && w.power) || 0)) + daoBonus
 }
 
 /** 神兵战力计算（供 fillVoid 重载使用，字段尚未成形时按给定参数算） */
@@ -1881,6 +1909,40 @@ export function addWeaponToBag({ name, from = '', tier = 'normal', quality = 'co
   else cave.void.bagWeapons.push({ id, name, from: f, tier: t, quality: q, level: lv, power, count, equipped: false })
   persist()
   return cave.void.bagWeapons.find((p) => p.id === id)
+}
+
+/**
+ * 以道纹玉屑铭刻武器：消耗 1 块，为该武器附加固定战力（可叠加）。
+ * @returns {{ok:boolean, bonus:number, msg:string}}
+ */
+export function engraveDaoJade(id) {
+  if ((cave.void.daoJade || 0) < 1) return { ok: false, bonus: 0, msg: '无道纹玉屑可铭刻' }
+  const w = cave.void.bagWeapons.find((p) => p.id === id)
+  if (!w) return { ok: false, bonus: 0, msg: '武器不在囊中' }
+  const add = 8 + Math.floor(Math.random() * 6) // 每件 +8~13 战力（小幅）
+  cave.void.daoJade -= 1
+  w.daoBonus = Math.max(0, Math.floor(Number(w.daoBonus) || 0)) + add
+  w.power = Math.max(0, Math.floor(Number(w.power) || 0)) + add
+  persist()
+  return { ok: true, bonus: add, msg: `道纹玉屑铭刻成功 · 战力 +${add}` }
+}
+
+/**
+ * 使用高阶丹方：提升丹道熟练度以解锁更高品级丹方炼制。
+ * @returns {{ok:boolean, added:number, grade:string}}
+ */
+export function useDanfang() {
+  // 每方提升 40 点丹道熟练度（九品需 600、帝品需 900），可累积解锁更高品级
+  const add = 40
+  cave.void.danfangUnlock = Math.max(0, Math.floor(Number(cave.void.danfangUnlock) || 0)) + 1
+  cave.void.danExp = Math.max(0, Math.floor(Number(cave.void.danExp) || 0)) + add
+  persist()
+  const exp = cave.void.danExp
+  let grade = '九品踏天圣丹'
+  if (exp >= 900) grade = '帝品轮回帝丹'
+  else if (exp >= 600) grade = '九品踏天圣丹'
+  else if (exp >= 450) grade = '八品归虚丹'
+  return { ok: true, added: add, grade }
 }
 
 /**
